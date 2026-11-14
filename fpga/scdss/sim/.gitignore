@@ -1,0 +1,4 @@
+obj_dir/
+sim_structs.sv
+*.log
+run*.txt
