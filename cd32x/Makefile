@@ -200,6 +200,14 @@ ifdef SCD_MODE1
 ASFLAGS += --defsym SCD_MODE1=1
 HWFLAGS += -DSCD_MODE1=1
 endif
+# SONIC CD32X FPGA: SCD_FPGA=1 - the special stages' floor drawn by the Mega EverDrive PRO's FPGA when its 'scdss'
+# core answers (fpga/scdss: mega-pro.rbf beside the launcher). The engine (plat_mars.cpp, engine/scd_ssx.h) tries it
+# at each special stage and keeps its own floor otherwise; the Sub-CPU program gets command 80's op 9 only together
+# with SCD_MODE1 (the launcher's). Without it every file builds exactly as before.
+ifdef SCD_FPGA
+HWFLAGS += -DSCD_FPGA=1
+ENGCFG  += -DSCD_FPGA=1
+endif
 ENGFLAGS = -std=c++17 -DSONICCD32X $(ENGCFG) -m2 -mb -O2 -fno-exceptions -fno-rtti -fno-asynchronous-unwind-tables \
            -fno-unwind-tables -ffunction-sections -fdata-sections -w -Ikobo/sh2
 ENGSRC   = $(wildcard ../engine/*.cpp)

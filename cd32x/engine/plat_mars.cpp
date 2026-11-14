@@ -1222,6 +1222,10 @@ static short pmRow0 = -1; /* REV R5H: pm_hline_lines' answer for this engine fra
 static unsigned char flrPost;
 static void comm_idle();
 static void flr_post_xz(const TileLayer *layer);
+#if SCD_FPGA
+static bool ssx_active();                        /* SONIC CD32X FPGA (scd_ssx.h): the cart's FPGA draws the floor */
+static void ssx_frame_post(const TileLayer *layer);
+#endif
 static int pm_hline_lines()
 {
     if (!floorHW)
@@ -1232,6 +1236,11 @@ static int pm_hline_lines()
     for (int s = 0; s < 4; ++s)
         if (activeTileLayers[s] < LAYER_COUNT && stageLayouts[activeTileLayers[s]].type == LAYER_3DSKY) {
             const TileLayer *layer = &stageLayouts[activeTileLayers[s]];
+#if SCD_FPGA
+            if (ssx_active())
+                ssx_frame_post(layer); /* SONIC CD32X FPGA: FRAME - the cart's FPGA has it while the SH2 draws */
+            else
+#endif
             if (!flrTitle && !(flrPost & 1))
                 flr_post_xz(layer); /* (REV R5H: the Sub-CPU has it while the SH2 draws) */
             r = (SCREEN_YSIZE / 2) + 12 + (flrTitle ? flr_first_row(layer) : pm_floor_scan(layer, skyStage == 1 ? 100 : 4));
@@ -1346,7 +1355,14 @@ static void pm_dirty_reset();
         if (pmFresh)                      \
             pm_fresh_clear();             \
     } while (0)
+#if SCD_FPGA
+static bool ssx_sky(const TileLayer *layer, int rowEnd); /* SONIC CD32X FPGA (scd_ssx.h): pm_sky_rows' rows from the FPGA */
+#define PM_SKY_HOOK(layer, rowEnd) ssx_sky((layer), (rowEnd))
+#endif
 #include "scd_pm.h"
+#if SCD_FPGA
+#include "scd_ssx.h" /* SONIC CD32X FPGA: the special stages' floor drawn by the Mega EverDrive PRO's FPGA */
+#endif
 static void pad_service(); /* REV R4D: the pad during a long picture (below) */
 void scd_pm_clear(int index)
 {
@@ -1477,6 +1493,12 @@ void scd_pm_draw3dscene(int sheetID)
         comm_idle();
         SC_COMM2    = 8;
         SC_COMM8_32 = (unsigned int)(((vertexBuffer[0].u >> 7) & 3) | ((vertexBuffer[0].v >> 5) & 12));
+#if SCD_FPGA
+        if (ssxOn) {
+            SC_COMM0 = 80; /* SONIC CD32X FPGA: not waited for (no answer; the next command waits, comm_idle) */
+            return;
+        }
+#endif
         sd_cmd(80);
         return;
     }
@@ -1508,6 +1530,10 @@ static void floor_hw_begin() /* (pm_begin) a special stage: the chip's floor */
         stage = 9; /* REV R5E: the title - its clouds */
     if (!stage)
         return;
+#if SCD_FPGA
+    if (stage != 9)
+        ssx_begin(); /* SONIC CD32X FPGA: the cart's FPGA, when it answers, draws the floor (scd_ssx.h) */
+#endif
     if (stage != 9 && pm_pool_used() > SKY_POOL_MAX)
         return; /* REV R5G: (not the case for any of the 8: the sky's runs would not fit) the SH2 draws it all */
     comm_idle();
@@ -1548,9 +1574,27 @@ static void floor_hw_begin() /* (pm_begin) a special stage: the chip's floor */
         pm_behind_init(); /* (the layers' rows; stage 1: their behind colours, the floor's see-through) */
         pmBehindOn = (unsigned char)(stage == 1); /* REV R5H: stages 2-8 - layer 1 below line 120 is plane B's */
     }
+#if SCD_FPGA
+    if (ssxOn && !flrTitle) { /* SONIC CD32X FPGA: op 9 - the floor without the graphics chip (the Genesis display on,
+                                 the swirl's pictures on their own): the launcher's Sub-CPU program (SCD_MODE1 +
+                                 SCD_FPGA) answers 9; one without op 9 keeps the chip's floor */
+        comm_idle();
+        SC_COMM2  = 9;
+        SC_COMM12 = 0xFFFF;
+        sd_cmd(80);
+        if (SC_COMM12 != 9) {
+            ssx_end();
+            STATE(0x5CF3);
+        }
+    }
+#endif
 }
 static void floor_hw_end() /* (pm_end) */
 {
+#if SCD_FPGA
+    if (ssxKeyed)
+        ssx_end(); /* SONIC CD32X FPGA: OFF - the cart is krikzz's SSF mapper again (before the next scene's loads) */
+#endif
     if (!floorHW)
         return;
     comm_idle();
@@ -1593,6 +1637,19 @@ static bool floor_hw_frame(int layerID) /* instead of pm_sky: the floor's values
     TileLayer *layer = &stageLayouts[activeTileLayers[layerID]];
     if (!layer->xsize || !layer->ysize)
         return true;
+#if SCD_FPGA
+    if (ssxOn) { /* SONIC CD32X FPGA: the cart's FPGA draws the floor (scd_ssx.h) - op 9 (the Sub-CPU: is the sky still
+                    on?), not waited for: its answer as op 4's (flr_answer) */
+        ssx_frame_post(layer);
+        comm_idle();
+        SC_COMM2  = 9;
+        SC_COMM12 = 0xFFFF;
+        SC_COMM0  = 80;
+        flrPost |= 2;
+        pm_sky_rows(layerID, PM_LINES); /* (the FPGA's rows: PM_SKY_HOOK; no picture - the SH2's own) */
+        return true;
+    }
+#endif
     if (!(flrPost & 1))
         flr_post_xz(layer); /* REV R5B: X and Z in one command (13.3 each: the chip's own precision) */
     comm_idle();            /* (REV R5G: the colours go in the picture's record - sky_hw_record; R5H: op 1 done) */
@@ -1915,6 +1972,9 @@ void scd_pm_copy_tile(int dest, int src)
         return;
     }
     pm_copy_tile(dest, src);
+#if SCD_FPGA
+    ssx_copy_tile(dest); /* SONIC CD32X FPGA: REMAP */
+#endif
 }
 void scd_pm_stage_new()
 {
@@ -1965,6 +2025,9 @@ static void pm_layer_end(int slot)
         pad_service(); /* REV R4D */
         if (pmSkip)
             return; /* REV R5H: (nothing is drawn - no lines either, plat_layer_lines) */
+#if SCD_FPGA
+        ssx_post_floor(); /* SONIC CD32X FPGA: FRAME at the picture's first draw */
+#endif
         if (floorHW && !flrTitle && !pmSkip) { /* REV R5G: the special stage's sky layers are the Genesis's planes */
             const int L = activeTileLayers[slot];
             /* (lines 120 to the floor's first row: the 32X's, as before - the window's rows start at 120, the floor at
@@ -2152,6 +2215,9 @@ static void pm_present()
     if (flrPost & 2)
         comm_idle(); /* (op 4's answer) */
     flrPost = 0;
+#if SCD_FPGA
+    ssxPosted = false; /* SONIC CD32X FPGA: the next picture's FRAME */
+#endif
     pm_frame_end();
     pmLogic++;
     bool flip = !pmSkip && (pmShown || pmDrew); /* nothing drawn yet: the display waits, the same buffer again */
@@ -2821,6 +2887,9 @@ unsigned int plat_pad() SCD_HOT; /* R1W: SDRAM */
 static unsigned int padLatch = 0, padPollVbl = 0;
 static void pad_service()
 {
+#if SCD_FPGA
+    ssx_post_floor(); /* SONIC CD32X FPGA: FRAME at the picture's first draw (every draw call comes through here) */
+#endif
     if (VBLANK_COUNT == padPollVbl)
         return;
     padPollVbl = VBLANK_COUNT;

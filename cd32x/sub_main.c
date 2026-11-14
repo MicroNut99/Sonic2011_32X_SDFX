@@ -395,6 +395,17 @@ static uint32_t flr_v32_tick;             /* R5E: when the SH2 sent flr_v32_base
 static int flr_v32_have = 0;              /* R5E: ... and whether it has */
 static uint32_t flr_tick;
 static int flr_flip = 0;                  /* R5E: (the title) a finished buffer waits for the vertical blank's switch */
+#if defined(SCD_MODE1) && defined(SCD_FPGA)
+/* SONIC CD32X FPGA (the launcher's program only: SCD_MODE1 + SCD_FPGA): the special stage's floor is drawn by the Mega
+   EverDrive PRO's FPGA into the 32X picture (cd32x/engine/scd_ssx.h), not by the graphics chip. The SH2's op 9, once
+   a picture: reply COMM12 = 9 while the floor (the Genesis sky) is on, 0 once it was ended. From the first op 9 on no
+   op 4 comes: the Genesis display goes on at the next vertical blank (flr_switch did, at the chip's first picture),
+   the window stays on its empty buffer, and special stage 1's swirl pictures go into video RAM on their own
+   (floor_step), as they went after the chip's floor before. */
+static int flr_nochip = 0;
+static int sky_dk = 0, sky_drem = -1;     /* the swirl's picture going into video RAM: its piece, the slots of it left */
+static uint32_t sky_dtick;                /* (one part a vertical blank) */
+#endif
 
 static void flr_to_sub(void)              /* (2 Mbit) the 68000 gives Word RAM to the Sub-CPU: DMNA */
 {
@@ -548,6 +559,48 @@ static void floor_step(void)              /* one piece of the work after a frame
         ttl_next();
         return;
     }
+#if defined(SCD_MODE1) && defined(SCD_FPGA)
+    if (floor_on && flr_nochip) {         /* SONIC CD32X FPGA: no chip floor - the display on, the swirl alone */
+        if (flr_show && GET_TICKS != flr_tick) {
+            do_md_cmd1(MD_CMD_SET_VDP_REG, 0x8174);   /* (as flr_switch with the chip's first picture) */
+            flr_show = 0;
+        }
+        if (sky_drem < 0)
+            sky_stage();                  /* (Word RAM is the Sub-CPU's) the swirl's next picture on its way */
+        /* the staged picture into the hidden buffer: at most 60 cells (1920 bytes) a vertical blank, the DMA started
+           in the blank (the VDP's V counter 0xE0-0xF5), where the VDP moves 205 bytes a line - under 10 lines, so it
+           ends in the blank and the 68000 is not held while the screen is drawn (in the screen it moves 18 bytes a
+           line: the whole picture held the 68000 for more than a frame - every command waited). Each piece from its
+           end back: the word a Word RAM DMA writes first lands on a word the next part writes again (flr_dma) */
+        if (sky_staged >= 0 && sky_staged != sky_cur && !sky_ready && GET_TICKS != sky_dtick) {
+            const int h = sky_buf ^ 1;
+            const int v = (do_md_cmd1(MD_CMD_READ_32X_16, 0xC00008) >> 8) & 0xFF;
+            if (v >= 0xE0 && v <= 0xF5) {
+                int n, off;
+                if (sky_drem < 0)
+                    sky_dk = 0, sky_drem = sky_piece[h][0][2];
+                n   = sky_drem > 60 ? 60 : sky_drem;
+                off = sky_drem - n;
+                sky_dtick = GET_TICKS;
+                flr_to_main();
+                flr_dma(sky_piece[h][sky_dk][0] + 32 * off - 2, FLR_MAIN + SKY_STAGE + 32 * (sky_piece[h][sky_dk][1] + off),
+                        16 * n + 1, 1);
+                flr_to_sub();
+                sky_drem = off;
+                if (sky_drem == 0) {
+                    if (++sky_dk < sky_pieces[h])
+                        sky_drem = sky_piece[h][sky_dk][2];
+                    else {
+                        sky_drem  = -1;
+                        sky_ready = 1;
+                        sky_tick  = GET_TICKS;
+                    }
+                }
+            }
+        }
+        return;
+    }
+#endif
     if (floor_on && floor_busy <= 1)
         sky_stage();                      /* R5G: (Word RAM is the Sub-CPU's) the swirl's next picture on its way */
     if (!floor_on || !floor_busy)
@@ -827,6 +880,10 @@ static int floor_begin(int stage)
     floor_busy = 0;
     floor_pend = 0;
     flr_flip = 0;
+#if defined(SCD_MODE1) && defined(SCD_FPGA)
+    flr_nochip = 0;
+    sky_dk = 0, sky_drem = -1, sky_dtick = 0;
+#endif
     flr_v32 = 0;
     flr_v32_have = 0;
     do_md_cmd1(MD_CMD_SET_VDP_REG, 0x8300 | (flr_win[1] >> 10));   /* (buffer 1 shown: empty) */
@@ -1383,6 +1440,17 @@ int main(void)
                     continue;             /* (answered) */
                 }
             }
+#if defined(SCD_MODE1) && defined(SCD_FPGA)
+            else if (op == 9) {           /* SONIC CD32X FPGA: a picture of the FPGA's floor - the answer first */
+                do_md_cmd2(MD_CMD_WRITE_32X_16, 0xA1512C, floor_on && flr_mode == 0 ? 9 : 0);
+                do_md_cmd2(MD_CMD_WRITE_32X_16, 0xA15120, 0);
+                if (floor_on && flr_mode == 0 && !flr_nochip && !floor_busy) {
+                    flr_nochip = 1;
+                    flr_tick = GET_TICKS;
+                }
+                continue;                 /* (answered) */
+            }
+#endif
             else if (op == 8) {           /* R5G: special stage 1's swirl - COMM8 = its picture (0-15) for this picture */
                 int v = do_md_cmd1(MD_CMD_READ_32X_32, 0xA15128) & 15;
                 if (floor_on && sky_swirl)
