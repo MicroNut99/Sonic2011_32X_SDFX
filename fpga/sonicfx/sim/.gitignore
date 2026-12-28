@@ -1,0 +1,6 @@
+obj_dir/
+obj_snd/
+sim_structs.sv
+*.sflf
+*.wav
+sim_var.sv

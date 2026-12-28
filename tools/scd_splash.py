@@ -96,7 +96,8 @@ def make(rows):
     outline, empty, full = (0, 0, 0), (0, 0, 98), (230, 226, 0)  # PRESS START's outline and letters, the title's navy
     pic = [list(r) for r in rows]
     seg = {}
-    for y in range(BAR_Y - 1, BAR_Y + BAR_H + 1):
+    nobar = os.environ.get("SCD_SPLASH_NOBAR") == "1"   # SDFX: loads are short - the picture alone, no bar drawn
+    for y in range(BAR_Y - 1, BAR_Y + BAR_H + 1) if not nobar else ():
         for x in range(BAR_X - 1, BAR_X + BAR_W + 1):
             if BAR_X <= x < BAR_X + BAR_W and BAR_Y <= y < BAR_Y + BAR_H:
                 seg[(x, y)] = (x - BAR_X) // SEG_W

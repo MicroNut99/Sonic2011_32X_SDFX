@@ -1,18 +1,90 @@
-# Sonic CD (2011) for Sega CD + 32X – the rip and tear
+# Sonic CD (2011) for the Sega 32X - SDFX
 
-Sonic CD's 2011 remaster (the RSDKv3 engine, from the RSDKv3 decompilation) on a Sega Genesis /
-Mega Drive with **Sega CD**, **32X** and MicroNut99's **4 MB RAM cart**, on the Kobo / OpenLara
-CD32X boot stack.
+Sonic CD's 2011 remaster (the RSDKv3 engine, from the RSDKv3 decompilation) on a Sega Genesis / Mega Drive
+with a **32X** and a **Mega EverDrive PRO**. **No Sega CD.** One `.32x` started from the PRO's menu, one folder
+on the SD card, and a core for the PRO's FPGA (`fpga/sonicfx`) that plays the music and the sound effects and
+draws the special stages' floor.
 
-This repository is the **REV line**: the "Sonic CD rip and tear" method that took Jazz Jackrabbit
-CD32X from 10–13 to 20–22 fps and SuperTux CD32X to a hitch-free 38–56 fps, applied to the game it
-is named after. The earlier line (rounds S1–S7, `SONICCD_HANDOFF.md`) had the engine running from
-the cart on the console – the title scene starting, game logic at 30 fps with drawing off – but
-drawing everything with the SH2s was far too slow.
+> **No game data is included.** You need your own `Data.rsdk` from the Steam release of Sonic CD (2011).
+> `sdfx/build.sh <Data.rsdk>` makes the card folder from it. The engine source is not included either:
+> `patches/engine.patch` is applied to the RSDKv3 decompilation (see *Building*).
 
-> **No game data is included.** You need your own `Data.rsdk` from the Steam release of Sonic CD
-> (2011). The engine source is not included either: `patches/engine.patch` is applied to the
-> RSDKv3 decompilation (see *Building*).
+## Where it stands (28 Dec 2026): release R4
+
+**It runs on real hardware.** On MicroNut99's Genesis + 32X + Mega EverDrive PRO (the owner, 28 Dec 2026, of R4:
+"Its running on real hardware. The fix works. I dont see any real issues. This is a release."):
+
+| Build | On the console (the owner's word and videos) |
+|---|---|
+| R1, 27 Dec | power-on to the title, the acts, special stages 1 and 6, music and effects from the FPGA |
+| R2, 27 Dec | "loads fast"; the title's clouds from the FPGA; the sound effects in time on the TV; both soundtracks |
+| R3 | no loading pictures, the Options Menu's header, the credits |
+| **R4, 28 Dec - the release** | on the console: the Tidal Tempest tile strip is gone; the title music starts in Sonic's turn; no real issues seen |
+
+Not every act has been played to its end on the console. In the emulator: every regular act's start, all eight special stages (their skies set beside
+recordings of the 2011 game: the same pictures and colours), the menus, the credits, the save.
+
+**To play it: [PLAYERS_README.md](PLAYERS_README.md).**
+
+## What it is
+
+- **The 2011 game's own engine and data**: its scripts, physics, objects, levels and both soundtracks, from
+  your `Data.rsdk`. Sonic and Tails, every regular act, the eight special stages, time travel, saves.
+- **A cartridge game**: it starts from the Mega EverDrive PRO's menu like any `.32x`. The folder on the card
+  holds the scenes, the music and the core.
+- **A Genesis picture**: the levels are Genesis planes and hardware sprites at 60 frames a second, as in the
+  1993 Mega-CD game (see *The method* below). The 32X draws the title, the menus and the special stages.
+
+## What it is not
+
+- **Not a ROM of the game.** Nothing here runs without your own copy of the 2011 release.
+- **Not the 1993 Mega-CD game** and not a patch of it: no Sega CD is used, no disc, no BIOS.
+- **Not for another flash cart.** The files come through the PRO's MCU and the sound and the floor from its
+  FPGA; a cart without them cannot run it. It needs the core in this repository (`mega-pro.rbf` in the folder).
+- **Not widescreen, not the 2011 release's resolution**: 320 x 224, the Genesis palette (9-bit colour) in the
+  acts.
+- **Not finished**: music loop points (a looping track starts again from its beginning), effect panning, a
+  message on screen when the card fails. The special stages run at about 15-17 pictures a second by the
+  owner's rule for a console estimate (the emulator's figure less 30 %), not 60.
+
+## How it works on the hardware
+
+| Part | What it does |
+|---|---|
+| **68000** (`sdfx/md/`) | takes the place of the Sega CD's Sub-CPU: answers the engine's commands, asks the PRO's MCU for files, copies each frame's record (new cells, scroll, sprites, colours) into the Genesis VDP in the vertical blank |
+| **The two SH2s** (32X) | run the 2011 engine from the cart's memory; work out what changes on the Genesis planes each frame; draw the title, the menus and the special stages' objects |
+| **Genesis VDP** | draws the level (two planes, per-line scroll) and the sprites at 60 Hz; the special stages' skies |
+| **The PRO's MCU** | reads the scenes, the music and the save from the SD card (about 5 MB a second) into the cart's memory |
+| **The PRO's FPGA** (`fpga/sonicfx`) | krikzz's mapper with two additions: a sound core (a 44,100 Hz stereo music stream and 72 effects, mixed in the cart) and a floor engine (the special stages' rotating floor and the title's clouds: the SH2 sends a few words a picture and copies the result) |
+
+Every routine that talks to the MCU runs from work RAM with interrupts off and both SH2s parked, because the
+cart cannot be read while the MCU's registers are switched in (`tools/sdfx_lint.py` checks the linked
+program for it). More: [docs/SDFX.md](docs/SDFX.md), [fpga/sonicfx/README.md](fpga/sonicfx/README.md).
+
+## Building the SDFX game
+
+```
+sh sdfx/build.sh /path/to/Data.rsdk [out]     # -> out/Sonic2011_32X_SDFX/  (copy it to the card)
+```
+
+It needs the toolchains of *Building (PC side)* below. The core is in `fpga/sonicfx/rbf/mega-pro.rbf`
+(Quartus project in `fpga/sonicfx/quartus`).
+
+## Credits (SDFX)
+
+SEGA and Sonic Team (the game); Christian Whitehead (the 2011 remaster); Rubberduckycooly and RMGRich (the
+RSDKv3 decompilation); Chilly Willy and Victor Luchits (viciious) (the 32X toolchain and boot code this
+stands on); krikzz (the Mega EverDrive PRO and its public core sources - MIT, the notice is kept with
+everything taken from them); ares (the emulator the builds are filtered through). Port: MicroNut99 with
+Claude (Anthropic).
+
+---
+
+# The line before SDFX: Sega CD + 32X ("the rip and tear")
+
+What follows is the earlier version of this port - the same engine on a Genesis with **Sega CD**, **32X** and
+a 4 MB RAM cart. SDFX keeps its method for the acts (the Genesis planes and sprites) and replaces the Sega
+CD (files, music, the special stages' floor) with the Mega EverDrive PRO.
 
 ## The method
 

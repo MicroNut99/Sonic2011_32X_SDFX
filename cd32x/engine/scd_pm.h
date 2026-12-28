@@ -1465,6 +1465,10 @@ static void pm_sky_rows(int layerID, int rowEnd) /* REV R5B: the floor's rows do
     TileLayer *layer = &stageLayouts[activeTileLayers[layerID]];
     if (!layer->xsize || !layer->ysize)
         return;
+#ifdef PM_SKY_HOOK
+    if (PM_SKY_HOOK(layer, rowEnd))
+        return; /* SONIC CD32X FPGA: the rows drawn by the cart's FPGA (plat_mars.cpp, scd_ssx.h) */
+#endif
     PmSkyJob j;
     j.rowEnd    = rowEnd;
     PM_DIRTY(0, (PM_LINES / 2) + 12, PM_STRIDE, rowEnd + 1); /* (REV R5H: + 1 - a row drawn twice) */

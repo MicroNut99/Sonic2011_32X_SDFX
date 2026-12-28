@@ -295,14 +295,31 @@ def build_music(pk, out_dir, max_minutes):
         w.writeframes(p)
         w.close()
         secs = len(p) / (44100 * 4)
-        rows.append((name, n, int(math.ceil(secs))))
+        us = 0
+        if name.startswith("JP/") and os.environ.get("SDFX_US") == "1":
+            # SDFX (the card has room for both soundtracks): the US twin as TrackNNU.wav, with its own length
+            d = pk.read("Data/Music/US/" + name[3:])
+            if d is not None:
+                open(tmp, "wb").write(d)
+                r = subprocess.run([ff, "-v", "error", "-i", tmp, "-ar", "44100", "-ac", "2", "-f", "s16le", "-"], capture_output=True)
+                os.remove(tmp)
+                if r.returncode:
+                    sys.exit("ffmpeg could not decode US/%s: %s" % (name[3:], r.stderr.decode(errors="replace")[:300]))
+                w = wave.open(os.path.join(mdir, "Track%02dU.wav" % n), "wb")
+                w.setnchannels(2)
+                w.setsampwidth(2)
+                w.setframerate(44100)
+                w.writeframes(r.stdout)
+                w.close()
+                us = int(math.ceil(len(r.stdout) / (44100 * 4)))
+        rows.append((name, n, int(math.ceil(secs)), us))
     with open(os.path.join(ROOT, "engine", "CDTracks.inc"), "w") as f:
         f.write("// REV R4: the disc's audio tracks (tools/build_audio.py) - made from the game's data, not published\n")
         f.write("static const ScdTrack scdTracks[] = {\n")
-        for name, n, secs in rows:
+        for name, n, secs, us in rows:
             f.write('    { "Data/Music/%s", %d, %d },\n' % (name, n, secs))
             if name.startswith("JP/"):
-                f.write('    { "Data/Music/US/%s", %d, %d },\n' % (name[3:], n, secs))
+                f.write('    { "Data/Music/US/%s", %d, %d },\n' % (name[3:], n, us or secs))
         f.write("};\nstatic const int scdTrackCount = %d;\n" % (len(rows) + sum(1 for r in rows if r[0].startswith("JP/"))))
     print("music: %d tracks (2 - %d), %.1f minutes with the 2-second gaps -> %s" % (len(rows), len(rows) + 1, total, mdir))
 

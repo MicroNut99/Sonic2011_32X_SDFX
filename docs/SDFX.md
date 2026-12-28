@@ -1,0 +1,86 @@
+# Sonic2011_32X_SDFX: how the SD + FPGA version works
+
+One `.32x` started from the Mega EverDrive PRO's menu and one folder on the SD card. No Sega CD.
+R1 and R2 ran on the owner's console on 27 Dec 2026 (title, acts, special stages 1 and 6, fast loads, FPGA clouds, effects in time). R4 (28 Dec 2026) is the release: on the console the owner confirmed the Tidal Tempest fix and saw no real issues.
+
+## The folder on the card
+
+```
+Sonic2011_32X_SDFX/
+  Sonic2011_32X_SDFX.32x   4 MB: 68000 program, SH2 loader, engine, first scene, data pack
+  mega-pro.rbf             the core (fpga/sonicfx)
+  IMG/L<n>S<nnn>.IMG       the scenes     MDG/G<n>S<nnn>.MDG   the acts' Genesis-layer data
+  FLR/SKY<n>.BIN           the special stages' skies      FLR/TTLC.BIN   the title's clouds as tiles for the core
+  SFXBANK.BIN              72 effects, 22,050 Hz        MUS/MUSnn.BIN   38 tracks, 44,100 Hz stereo
+  MUSU/MUSnn.BIN           the US soundtrack's 30 tracks (Main Menu -> SOUNDTRACK)
+  SONICCD.SAV              the save
+```
+
+`sdfx/build.sh <Data.rsdk> [out]` makes all of it from the owner's own game data; none of it is in this repository.
+
+## Who does what
+
+- **68000** (`sdfx/md/`): takes the place of the Sega CD's Sub-CPU. It answers the engine's commands on COMM0
+  itself and talks to the PRO's MCU for files. Every routine that touches the MCU runs from work RAM with
+  interrupts off and both SH2s parked in SDRAM, because the cart cannot be read while the MCU's registers are
+  switched in. `tools/sdfx_lint.py` checks the linked program for this.
+- **SH2s**: the engine, unchanged in what it draws. Scenes come from the card straight into cart memory in runs of up to 16 chunks.
+- **MCU**: reads the files (about 5 MB/s) into the PSRAMs and the SRAM.
+- **FPGA**: music and effects, and the special stages' floor.
+
+## The special stages
+
+The 32X used to draw floor and sky in software: 5-6 pictures a second. Now the floor comes from the FPGA
+(the SH2 sends 13 words a picture and copies the result) and the sky is a Genesis plane the 68000 sets up.
+Emulator with console timing: 20-22 pictures a second in stage 1, 15 in its water part. The owner's rule
+for a console estimate is 30 % off that.
+
+## Not done
+
+Loop points (a looping track restarts from its beginning), effect panning, text on screen
+when the card fails. Not exercised even in the emulator: reset, time warps.
+
+## R4 (28 Dec 2026): two fixes
+
+### The strip of tiles in Tidal Tempest - a byte of 0 written to the 32X frame buffer is not written
+
+**What the owner saw** (R2 on the console, the second demo, Tidal Tempest Zone 3 at 0'11"): a row of vine pieces
+8 pixels high in the wall, moving with the background for a while. The 2011 game does not show it there.
+
+**What it was.** The engine keeps each scene's layouts in the 32X frame buffer (the SDRAM is full): a layer's
+tiles and its line scroll table - one byte a layer line, the number of the parallax band that line belongs to.
+The frame buffer has a hardware rule: **a byte written as 0 is not written** (0 is "no pixel"; a 16-bit 0 is
+written). The engine cleared the tables with `memset()`, and newlib's SH `memset()` stores the last 8 bytes of
+every 256 one at a time. Those 8 bytes kept what the scene before had left. After special stage 1 (its sky's
+second band) they held 1, so the background's layer lines 248-255 and 504-511 took another band's scroll
+position: 8 lines of the wall drawn some 55 pixels to the side.
+
+**How it was found.** The PC check of the planes showed 0 differing pixels (its layouts are in ordinary memory),
+the 32X layer hidden in the emulator left the strip (so: the Genesis side), a dump of the Genesis VDP at that frame
+had plane B's horizontal scroll at 870 on every line but 196-203 (303), the deformation tables in SDRAM were all
+0, and a watch on writes to the frame buffer showed the table's last load leaving 8 words of every 256 unwritten.
+
+**The fix** (`engine/Scene.cpp`, `scd_zero16`; confirmed on the console, 28 Dec 2026): the tiles and the line scroll tables are cleared with 16-bit
+stores. After it plane B's scroll is one value on all 224 lines at that frame. Any act loaded after a scene
+that left other values there could have shown the same strip.
+
+**The rule for this port:** nothing in the frame buffer is cleared or set to 0 a byte at a time - not by
+`memset()`, not by a `byte` field. (The menus are in SDRAM, so their byte fields are safe.)
+
+### The title's music
+
+On a recording of the 2011 game Sonic's turn begins 16 frames before the white flash and the music is first
+heard 7 frames into it. Ours started 29 frames before the flash, before the turn. Now the track is opened and
+its ring filled when the script asks (the picture stands still then: the stall is not in the turn) and the sound
+core starts it `TTL_HOLD` (17) vertical blanks later (`plat_mars.cpp`, `sdfx_go`). Emulator: 10 frames into
+the turn, 13 before the flash, at the same proportion (our turn takes 23 frames).
+
+### The special stages against the 2011 game
+
+All eight stages run in the emulator; their skies set beside the owner's recordings of the 2011 game show the
+same pictures and colours, and the sky's objects move when Sonic turns. How far they move for a given turn was
+not compared.
+
+## Credits
+
+Victor Luchits (viciious), Chilly Willy, krikzz; the decompilation of the 2011 engine by Rubberduckycooly and RMGRich.
