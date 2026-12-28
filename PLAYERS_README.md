@@ -85,7 +85,7 @@ At the title, hold **A + B + C** and press **Start**.
 ## What to expect
 
 - **The levels run at 60 frames a second.** They are drawn by the Genesis itself, the way the 1993 game was.
-- **The special stages are slower** - roughly 15 to 17 pictures a second. They are playable; they are not smooth.
+- **The special stages are slower** - 20 pictures a second, 30 in places. They are playable; they are not as smooth as the levels.
 - **The picture is 320 x 224** with the Genesis' colours in the levels. It is not the widescreen picture of
   the 2011 release.
 - **Loading is short**: a second or two between scenes, a black screen with no loading picture.
