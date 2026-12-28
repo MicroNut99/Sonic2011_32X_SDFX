@@ -44,8 +44,8 @@ recordings of the 2011 game: the same pictures and colours), the menus, the cred
 - **Not widescreen, not the 2011 release's resolution**: 320 x 224, the Genesis palette (9-bit colour) in the
   acts.
 - **Not finished**: music loop points (a looping track starts again from its beginning), effect panning, a
-  message on screen when the card fails. The special stages run at about 15-17 pictures a second by the
-  owner's rule for a console estimate (the emulator's figure less 30 %), not 60.
+  message on screen when the card fails. The special stages run at 20 pictures a second on the console
+  (stages 2-8 measured on the owner's videos of 28 Dec 2026, with stretches at 30), not 60.
 
 ## How it works on the hardware
 

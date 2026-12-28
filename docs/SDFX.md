@@ -32,8 +32,9 @@ Sonic2011_32X_SDFX/
 
 The 32X used to draw floor and sky in software: 5-6 pictures a second. Now the floor comes from the FPGA
 (the SH2 sends 13 words a picture and copies the result) and the sky is a Genesis plane the 68000 sets up.
-Emulator with console timing: 20-22 pictures a second in stage 1, 15 in its water part. The owner's rule
-for a console estimate is 30 % off that.
+Emulator with console timing: 20-22 pictures a second in stage 1, 15 in its water part.
+**On the console (the owner's videos of stages 2-8, 28 Dec 2026): a steady 20 pictures a second, 30 in stretches**
+(stage 6 up to 45) - the "emulator less 30 %" estimate was too low here. The skies and the floors are clean in all seven.
 
 ## Not done
 
