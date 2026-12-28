@@ -1,7 +1,7 @@
 # Sonic2011_32X_SDFX: how the SD + FPGA version works
 
 One `.32x` started from the Mega EverDrive PRO's menu and one folder on the SD card. No Sega CD.
-R1 and R2 ran on the owner's console on 27 Dec 2026 (title, acts, special stages 1 and 6, fast loads, FPGA clouds, effects in time). R3 and R4 (28 Dec) have run in the emulator and the FPGA simulator only.
+R1 and R2 ran on the owner's console on 27 Dec 2026 (title, acts, special stages 1 and 6, fast loads, FPGA clouds, effects in time). R4 (28 Dec 2026) is the release: on the console the owner confirmed the Tidal Tempest fix and saw no real issues.
 
 ## The folder on the card
 
@@ -60,7 +60,7 @@ the 32X layer hidden in the emulator left the strip (so: the Genesis side), a du
 had plane B's horizontal scroll at 870 on every line but 196-203 (303), the deformation tables in SDRAM were all
 0, and a watch on writes to the frame buffer showed the table's last load leaving 8 words of every 256 unwritten.
 
-**The fix** (`engine/Scene.cpp`, `scd_zero16`): the tiles and the line scroll tables are cleared with 16-bit
+**The fix** (`engine/Scene.cpp`, `scd_zero16`; confirmed on the console, 28 Dec 2026): the tiles and the line scroll tables are cleared with 16-bit
 stores. After it plane B's scroll is one value on all 224 lines at that frame. Any act loaded after a scene
 that left other values there could have shown the same strip.
 

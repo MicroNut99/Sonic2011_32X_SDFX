@@ -9,18 +9,19 @@ draws the special stages' floor.
 > `sdfx/build.sh <Data.rsdk>` makes the card folder from it. The engine source is not included either:
 > `patches/engine.patch` is applied to the RSDKv3 decompilation (see *Building*).
 
-## Where it stands (28 Dec 2026)
+## Where it stands (28 Dec 2026): release R4
 
-**It runs on the console.** On MicroNut99's Genesis + 32X + Mega EverDrive PRO:
+**It runs on real hardware.** On MicroNut99's Genesis + 32X + Mega EverDrive PRO (the owner, 28 Dec 2026, of R4:
+"Its running on real hardware. The fix works. I dont see any real issues. This is a release."):
 
 | Build | On the console (the owner's word and videos) |
 |---|---|
 | R1, 27 Dec | power-on to the title, the acts, special stages 1 and 6, music and effects from the FPGA |
 | R2, 27 Dec | "loads fast"; the title's clouds from the FPGA; the sound effects in time on the TV; both soundtracks |
-| R3, R4 | R3: no loading pictures, the Options Menu's header, the credits. R4 (28 Dec): the Tidal Tempest tile strip and the title music's timing - **both checked in the emulator only so far** |
+| R3 | no loading pictures, the Options Menu's header, the credits |
+| **R4, 28 Dec - the release** | on the console: the Tidal Tempest tile strip is gone; the title music starts in Sonic's turn; no real issues seen |
 
-Not yet played through on the console: most of the game ("I still have to play test most the game" - the owner,
-27 Dec). In the emulator: every regular act's start, all eight special stages (their skies set beside
+Not every act has been played to its end on the console. In the emulator: every regular act's start, all eight special stages (their skies set beside
 recordings of the 2011 game: the same pictures and colours), the menus, the credits, the save.
 
 ## What it is
