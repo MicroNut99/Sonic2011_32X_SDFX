@@ -69,6 +69,12 @@ void plat_credits()
     int bad = ((ScdLoadFile)SCD_BOOT_RECORD[6])((unsigned short)CREDITS_FILE, &bytes);
     *(volatile unsigned char *)0xFFFFFE92 = 0x11; /* purge the cache: the cart's contents changed */
     const unsigned char *f = SGB_FILE;
+#if defined(SCD_SDFX)
+    /* SDFX: the card's files are padded to 4 KB (the MCU's unit) - the header's length is the file's */
+    if (bad == 0 && *(const unsigned int *)f == SGB_MAGIC && *(const unsigned int *)(f + 8) <= bytes &&
+        bytes - *(const unsigned int *)(f + 8) < 4096u)
+        bytes = *(const unsigned int *)(f + 8);
+#endif
     unsigned int oc        = bad == 0 ? *(const unsigned int *)(f + 24) : 0;
     if (bad != 0 || *(const unsigned int *)f != SGB_MAGIC || *(const unsigned short *)(f + 4) != SGB_VERSION ||
         *(const unsigned int *)(f + 8) != bytes || oc + 12 > bytes || *(const unsigned int *)(f + oc) != CRDT_MAGIC) {

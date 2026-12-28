@@ -1,0 +1,93 @@
+Fitter Status : Successful - Sun Dec 27 20:00:41 2026
+Quartus Prime Version : 25.1std.0 Build 1129 10/21/2025 SC Lite Edition
+Revision Name : mega-pro
+Top-level Entity Name : top
+Family : Cyclone IV E
+Device : EP4CE15F23C8
+Timing Models : Final
+Total logic elements : 14,570 / 15,408 ( 95 % )
+    Total combinational functions : 10,822 / 15,408 ( 70 % )
+    Dedicated logic registers : 9,497 / 15,408 ( 62 % )
+Total registers : 9497
+Total pins : 250 / 344 ( 73 % )
+Total virtual pins : 0
+Total memory bits : 433,152 / 516,096 ( 84 % )
+Embedded Multiplier 9-bit elements : 26 / 112 ( 23 % )
+Total PLLs : 0 / 4 ( 0 % )
+------------------------------------------------------------
+Timing Analyzer Summary
+------------------------------------------------------------
+
+Type  : Slow 1200mV 85C Model Setup 'CLK'
+Slack : 5.057
+TNS   : 0.000
+
+Type  : Slow 1200mV 85C Model Setup 'FCI_SCK'
+Slack : 7.764
+TNS   : 0.000
+
+Type  : Slow 1200mV 85C Model Hold 'CLK'
+Slack : 0.373
+TNS   : 0.000
+
+Type  : Slow 1200mV 85C Model Hold 'FCI_SCK'
+Slack : 0.456
+TNS   : 0.000
+
+Type  : Slow 1200mV 85C Model Minimum Pulse Width 'CLK'
+Slack : 9.421
+TNS   : 0.000
+
+Type  : Slow 1200mV 85C Model Minimum Pulse Width 'FCI_SCK'
+Slack : 9.698
+TNS   : 0.000
+
+Type  : Slow 1200mV 0C Model Setup 'CLK'
+Slack : 6.221
+TNS   : 0.000
+
+Type  : Slow 1200mV 0C Model Setup 'FCI_SCK'
+Slack : 7.878
+TNS   : 0.000
+
+Type  : Slow 1200mV 0C Model Hold 'CLK'
+Slack : 0.351
+TNS   : 0.000
+
+Type  : Slow 1200mV 0C Model Hold 'FCI_SCK'
+Slack : 0.406
+TNS   : 0.000
+
+Type  : Slow 1200mV 0C Model Minimum Pulse Width 'CLK'
+Slack : 9.444
+TNS   : 0.000
+
+Type  : Slow 1200mV 0C Model Minimum Pulse Width 'FCI_SCK'
+Slack : 9.721
+TNS   : 0.000
+
+Type  : Fast 1200mV 0C Model Setup 'FCI_SCK'
+Slack : 9.480
+TNS   : 0.000
+
+Type  : Fast 1200mV 0C Model Setup 'CLK'
+Slack : 13.513
+TNS   : 0.000
+
+Type  : Fast 1200mV 0C Model Hold 'CLK'
+Slack : 0.118
+TNS   : 0.000
+
+Type  : Fast 1200mV 0C Model Hold 'FCI_SCK'
+Slack : 0.185
+TNS   : 0.000
+
+Type  : Fast 1200mV 0C Model Minimum Pulse Width 'CLK'
+Slack : 9.208
+TNS   : 0.000
+
+Type  : Fast 1200mV 0C Model Minimum Pulse Width 'FCI_SCK'
+Slack : 9.227
+TNS   : 0.000
+
+------------------------------------------------------------

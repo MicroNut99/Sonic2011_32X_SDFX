@@ -22,7 +22,7 @@ SH2FLAGS = -c -std=c11 -m2 -mb -O2 -Wall -ffunction-sections -fdata-sections -D_
 STATUS  ?= 1
 MDFLAGS  = -m68000 -std=c99 -Wall -O2 -c -fomit-frame-pointer -I../md -DMDP_STATUS=$(STATUS)
 DATA    ?= ../runs/scene0/MDPLANE.dat
-B        = build$(if $(CART_TEST),_carttest,)$(if $(ENGINE),_engine,)
+B        = build$(if $(CART_TEST),_carttest,)$(if $(ENGINE),_engine,)$(if $(SDFX),_sdfx,)
 
 SUBOBJS = $(B)/crt0.o $(B)/sub_main.o $(B)/hw_md.o $(B)/scd.o $(B)/scd_fs.o $(B)/cd.o $(B)/kos.o $(B)/cdfs.o $(B)/sub_stubs.o $(B)/files.o
 
@@ -188,6 +188,12 @@ endif
 # 5 blocks (the time attack table), 7 of the console's 128 blocks instead of 8 - and the progress still fits a backup
 # RAM too full for the records, because it is written as its own 128-byte file.  A version-1 file is carried over at
 # the first boot.  Without it both files build exactly as before (checked: APP.BIN byte for byte).
+# Sonic2011_32X_SDFX: the engine for the cartridge with no Sega CD (sdfx/build.sh; docs/SDFX.md)
+#   make ENGINE=1 SDFX=1 START="0 0" build_engine_sdfx/engine.bin
+ifdef SDFX
+ENGCFG  += -DSCD_SDFX=1
+ENGLD    = engine/engine_sdfx.ld
+endif
 ifdef SCD_SAVE_MIN
 HWFLAGS += -DSCD_SAVE_MIN=1
 ENGCFG  += -DSCD_SAVE_MIN=1

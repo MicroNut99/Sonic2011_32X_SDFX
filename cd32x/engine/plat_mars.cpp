@@ -15,6 +15,18 @@ extern "C" {
 #endif
 }
 
+/* Sonic2011_32X_SDFX (make SDFX=1): the game as a cartridge on the Mega EverDrive PRO with no Sega CD.  The engine is
+   the disc game's; what the Sub-CPU did is done by the 68000 (sdfx/md/sonic_sd.c: the same commands, answered from
+   the SD card) and by the PRO's FPGA sound core (the music: a stream; the effects: its six voices) - the SH2 gives
+   the core its commands itself (below: "the sound core").  The engine's image starts at scd_image_start (the cart's
+   head, sdfx/sh2, is before it); the scene image, the data pack and the acts' files are where the disc game has
+   them.  No Sega CD graphics chip: the special stages' floor is the SH2's (command 80 is answered "none"). */
+#if defined(SCD_SDFX)
+extern "C" const char scd_image_start[]; /* cd32x/engine/engine_sdfx.ld */
+#undef SCD_FPGA
+#define SCD_FPGA 1 /* the special stages' floor by the game's FPGA core (engine/scd_sfl.h; the lines marked SONIC CD32X
+                      FPGA are the disc game's R7FP hooks) */
+#endif
 #define CART_STAGE ((const unsigned char *)0x02080000) /* cached: the cart is read-only */
 #define CART_PACK ((const unsigned char *)0x02300000) /* S7e: the data pack at 3 MB (the scene slot grew) */
 #define SCD_BOOT_RECORD ((volatile unsigned int *)0x06001F00) /* "SCDB", engine, stage, pack bytes */
@@ -525,6 +537,14 @@ static void splash_ed_note(); /* (below splash_note) */
 static void splash_show() __attribute__((noinline));
 static void splash_show()
 {
+#if defined(SCD_SDFX)
+    /* SDFX: no loading picture - a load from the SD card is a fraction of a second, and the picture only flashed up
+       between the screens. Both layers dark instead (planes_off turns the Genesis off while splashUp is set); no bar */
+    MARS_VDP_DISPMODE = (unsigned short)(MARS_VDP_DISPMODE & 0x8000);
+    splashUp          = true;
+    splashLit = splashFrom = splashTo = splashSegs = 0;
+    return;
+#endif
     const unsigned char *img = splash_image();
     if (!img)
         return; /* SCDDATA.PAK without the picture: the text stays, as before */
@@ -584,6 +604,9 @@ static void splash_note(const char *t, const char *above = 0) __attribute__((noi
 static void splash_note(const char *t, const char *above)
 {
     const unsigned char *img = splash_image();
+#if defined(SCD_SDFX)
+    img = 0; /* (no loading picture: nothing to write on) */
+#endif
     if (!splashUp || !img)
         return;
     const unsigned short *pal = (const unsigned short *)(img + SPLASH_PIXELS);
@@ -690,6 +713,13 @@ static void planes_load() /* the scene's MDG: on the disc? then into the cart an
         *(volatile unsigned char *)0xFFFFFE92 = 0x11; /* purge the cache: the cart's contents changed */
     }
     const unsigned char *f = SGB_FILE;
+#if defined(SCD_SDFX)
+    /* SDFX: the card's copy of the file is filled up to 4 KB (the MCU's copies in whole units, sdfx/build.sh) - its
+       own length is the header's */
+    if (bad == 0 && *(const unsigned int *)f == SGB_MAGIC && *(const unsigned int *)(f + 8) <= bytes &&
+        bytes - *(const unsigned int *)(f + 8) < 4096u)
+        bytes = *(const unsigned int *)(f + 8);
+#endif
     if (bad > 0 || *(const unsigned int *)f != SGB_MAGIC || *(const unsigned short *)(f + 4) != SGB_VERSION ||
         *(const unsigned int *)(f + 8) != bytes) {
         STATE(0x5C62);
@@ -994,6 +1024,12 @@ static bool menu_on()
     int bad = ((ScdLoadFile)SCD_BOOT_RECORD[6])((unsigned short)MENU_FILE, &bytes);
     *(volatile unsigned char *)0xFFFFFE92 = 0x11; /* purge the cache: the cart's contents changed */
     const unsigned char *f                = SGB_FILE;
+#if defined(SCD_SDFX)
+    /* SDFX: the card's copy is filled up to 4 KB (sdfx/build.sh) - the file's own length is its header's */
+    if (bad == 0 && *(const unsigned int *)f == SGB_MAGIC && *(const unsigned int *)(f + 8) <= bytes &&
+        bytes - *(const unsigned int *)(f + 8) < 4096u)
+        bytes = *(const unsigned int *)(f + 8);
+#endif
     if (bad != 0 || *(const unsigned int *)f != SGB_MAGIC || *(const unsigned short *)(f + 4) != SGB_VERSION ||
         *(const unsigned int *)(f + 8) != bytes) {
         STATE(bad < 0 ? 0x5C71 : 0x5C72);
@@ -1222,6 +1258,10 @@ static short pmRow0 = -1; /* REV R5H: pm_hline_lines' answer for this engine fra
 static unsigned char flrPost;
 static void comm_idle();
 static void flr_post_xz(const TileLayer *layer);
+#if SCD_FPGA
+static bool ssx_active();                        /* SONIC CD32X FPGA (scd_ssx.h): the cart's FPGA draws the floor */
+static void ssx_frame_post(const TileLayer *layer);
+#endif
 static int pm_hline_lines()
 {
     if (!floorHW)
@@ -1232,6 +1272,11 @@ static int pm_hline_lines()
     for (int s = 0; s < 4; ++s)
         if (activeTileLayers[s] < LAYER_COUNT && stageLayouts[activeTileLayers[s]].type == LAYER_3DSKY) {
             const TileLayer *layer = &stageLayouts[activeTileLayers[s]];
+#if SCD_FPGA
+            if (ssx_active())
+                ssx_frame_post(layer); /* SONIC CD32X FPGA: FRAME - the cart's FPGA has it while the SH2 draws */
+            else
+#endif
             if (!flrTitle && !(flrPost & 1))
                 flr_post_xz(layer); /* (REV R5H: the Sub-CPU has it while the SH2 draws) */
             r = (SCREEN_YSIZE / 2) + 12 + (flrTitle ? flr_first_row(layer) : pm_floor_scan(layer, skyStage == 1 ? 100 : 4));
@@ -1346,7 +1391,14 @@ static void pm_dirty_reset();
         if (pmFresh)                      \
             pm_fresh_clear();             \
     } while (0)
+#if SCD_FPGA
+static bool ssx_sky(const TileLayer *layer, int rowEnd); /* SONIC CD32X FPGA (scd_ssx.h): pm_sky_rows' rows from the FPGA */
+#define PM_SKY_HOOK(layer, rowEnd) ssx_sky((layer), (rowEnd))
+#endif
 #include "scd_pm.h"
+#if SCD_FPGA
+#include "scd_sfl.h" /* SONIC CD32X FPGA / SDFX: the special stages' floor drawn by the game's own core (fpga/sonicfx) */
+#endif
 static void pad_service(); /* REV R4D: the pad during a long picture (below) */
 void scd_pm_clear(int index)
 {
@@ -1419,6 +1471,15 @@ void scd_pm_draw3dscene(int sheetID)
 {
     pmDrew = true;
     pad_service(); /* REV R4D */
+#if defined(SCD_SDFX)
+    if (ssxTitle) { /* SDFX: the title's clouds - the core's (over the sky's rectangle, which is in the picture now) */
+        PM_FLUSH();
+        if (pmSkip)
+            return;
+        if (ttl_clouds((unsigned int)(-matWorld.values[3][2])))
+            return;
+    }
+#endif
     if (floorHW && flrTitle) { /* REV R5E: the title's clouds - the chip's (matFinal as the engine leaves it) */
         for (int y = 0; y < 4; ++y)
             for (int x = 0; x < 4; ++x) matFinal.values[y][x] = matWorld.values[y][x];
@@ -1477,6 +1538,12 @@ void scd_pm_draw3dscene(int sheetID)
         comm_idle();
         SC_COMM2    = 8;
         SC_COMM8_32 = (unsigned int)(((vertexBuffer[0].u >> 7) & 3) | ((vertexBuffer[0].v >> 5) & 12));
+#if SCD_FPGA
+        if (ssxOn) {
+            SC_COMM0 = 80; /* SONIC CD32X FPGA: not waited for (no answer; the next command waits, comm_idle) */
+            return;
+        }
+#endif
         sd_cmd(80);
         return;
     }
@@ -1508,6 +1575,21 @@ static void floor_hw_begin() /* (pm_begin) a special stage: the chip's floor */
         stage = 9; /* REV R5E: the title - its clouds */
     if (!stage)
         return;
+#if defined(SCD_SDFX)
+    /* SDFX: no Sega CD graphics chip - the title's clouds are the SH2's; a special stage's sky goes to the Genesis
+       planes only with the core's floor under it (without the core the SH2 draws the whole stage) */
+    if (stage == 9) {
+        ttl_begin(); /* (the title's clouds: the core's floor engine draws them - scd_sfl.h) */
+        return;
+    }
+    ssx_begin();
+    if (!ssxOn)
+        return;
+    mdgInCart = 0; /* (the sky's file takes the acts' files' place in the cart) */
+#elif SCD_FPGA
+    if (stage != 9)
+        ssx_begin(); /* SONIC CD32X FPGA: the cart's FPGA, when it answers, draws the floor (scd_ssx.h) */
+#endif
     if (stage != 9 && pm_pool_used() > SKY_POOL_MAX)
         return; /* REV R5G: (not the case for any of the 8: the sky's runs would not fit) the SH2 draws it all */
     comm_idle();
@@ -1548,9 +1630,27 @@ static void floor_hw_begin() /* (pm_begin) a special stage: the chip's floor */
         pm_behind_init(); /* (the layers' rows; stage 1: their behind colours, the floor's see-through) */
         pmBehindOn = (unsigned char)(stage == 1); /* REV R5H: stages 2-8 - layer 1 below line 120 is plane B's */
     }
+#if SCD_FPGA
+    if (ssxOn && !flrTitle) { /* SONIC CD32X FPGA: op 9 - the floor without the graphics chip (the Genesis display on,
+                                 the swirl's pictures on their own): the launcher's Sub-CPU program (SCD_MODE1 +
+                                 SCD_FPGA) answers 9; one without op 9 keeps the chip's floor */
+        comm_idle();
+        SC_COMM2  = 9;
+        SC_COMM12 = 0xFFFF;
+        sd_cmd(80);
+        if (SC_COMM12 != 9) {
+            ssx_end();
+            STATE(0x5CF3);
+        }
+    }
+#endif
 }
 static void floor_hw_end() /* (pm_end) */
 {
+#if SCD_FPGA
+    if (ssxKeyed)
+        ssx_end(); /* SONIC CD32X FPGA: OFF - the cart is krikzz's SSF mapper again (before the next scene's loads) */
+#endif
     if (!floorHW)
         return;
     comm_idle();
@@ -1593,6 +1693,19 @@ static bool floor_hw_frame(int layerID) /* instead of pm_sky: the floor's values
     TileLayer *layer = &stageLayouts[activeTileLayers[layerID]];
     if (!layer->xsize || !layer->ysize)
         return true;
+#if SCD_FPGA
+    if (ssxOn) { /* SONIC CD32X FPGA: the cart's FPGA draws the floor (scd_ssx.h) - op 9 (the Sub-CPU: is the sky still
+                    on?), not waited for: its answer as op 4's (flr_answer) */
+        ssx_frame_post(layer);
+        comm_idle();
+        SC_COMM2  = 9;
+        SC_COMM12 = 0xFFFF;
+        SC_COMM0  = 80;
+        flrPost |= 2;
+        pm_sky_rows(layerID, PM_LINES); /* (the FPGA's rows: PM_SKY_HOOK; no picture - the SH2's own) */
+        return true;
+    }
+#endif
     if (!(flrPost & 1))
         flr_post_xz(layer); /* REV R5B: X and Z in one command (13.3 each: the chip's own precision) */
     comm_idle();            /* (REV R5G: the colours go in the picture's record - sky_hw_record; R5H: op 1 done) */
@@ -1915,6 +2028,9 @@ void scd_pm_copy_tile(int dest, int src)
         return;
     }
     pm_copy_tile(dest, src);
+#if SCD_FPGA
+    ssx_copy_tile(dest); /* SONIC CD32X FPGA: REMAP */
+#endif
 }
 void scd_pm_stage_new()
 {
@@ -1965,6 +2081,9 @@ static void pm_layer_end(int slot)
         pad_service(); /* REV R4D */
         if (pmSkip)
             return; /* REV R5H: (nothing is drawn - no lines either, plat_layer_lines) */
+#if SCD_FPGA
+        ssx_post_floor(); /* SONIC CD32X FPGA: FRAME at the picture's first draw */
+#endif
         if (floorHW && !flrTitle && !pmSkip) { /* REV R5G: the special stage's sky layers are the Genesis's planes */
             const int L = activeTileLayers[slot];
             /* (lines 120 to the floor's first row: the 32X's, as before - the window's rows start at 120, the floor at
@@ -2152,6 +2271,9 @@ static void pm_present()
     if (flrPost & 2)
         comm_idle(); /* (op 4's answer) */
     flrPost = 0;
+#if SCD_FPGA
+    ssxPosted = false; /* SONIC CD32X FPGA: the next picture's FRAME */
+#endif
     pm_frame_end();
     pmLogic++;
     bool flip = !pmSkip && (pmShown || pmDrew); /* nothing drawn yet: the display waits, the same buffer again */
@@ -2460,8 +2582,22 @@ static void ed_cmd_safe(unsigned short cmd)
     __asm__ __volatile__("ldc %0,sr" : : "r"(sr));
 }
 #endif
+#if defined(SCD_SDFX)
+static void sdfx_music(unsigned short arg); /* (below: the sound core) */
+static void sdfx_music_off();
+#endif
 static void sub_cmd(unsigned short cmd, unsigned short arg) /* a Sub-CPU command, waited for (45 play, 54 stop, 53 ...) */
 {
+#if defined(SCD_SDFX)
+    if (cmd == 45) { /* SDFX: the track is a stream of the sound core's */
+        sdfx_music(arg);
+        return;
+    }
+    if (cmd == 54) {
+        sdfx_music_off();
+        return;
+    }
+#endif
 #if defined(CART_ED)
     if (cmd == 59) { /* EDCD: the save goes into bank 31 with RV = 1 - the master waits in SDRAM (above) */
         comm_idle();
@@ -2489,6 +2625,143 @@ static bool sfxBankLoaded = false;
 static unsigned char sfxName[0x100];            /* (the name's index + 1; 0: none) */
 static unsigned char sfxBank = 0;                 /* the bank in the PCM chip (0 KOBOSFX.BIN, n SFX<n>.BIN) */
 #endif
+#if defined(SCD_SDFX)
+// ---------------------------------------------------------------- SDFX: the sound core
+// The Mega EverDrive PRO's FPGA sound core (SDCard-DeepStorage: fpga/doomsfx kit 7 - the mega-pro.rbf beside the
+// .32x - or the game's own core, which keeps its interface).  The SH2s cannot write the cart, so a command byte b is a
+// READ of cart 0x3FFC00 + 2b, past the cache; the core's status words are at 0x3FFE00 ('SF', the kit, what plays).
+//   Music: a track is MUS/MUSnn.BIN on the SD card (tools/sdfx_audio.py: stereo, 44,100 Hz), STREAMED - the 68000
+//   has the cart's MCU copy it piece by piece into the cart's SRAM chip, a ring (commands 45 and 47, sdfx/md/
+//   sonic_sd.c), and the core plays it from there.  sdfx_feed asks for the next pieces while the ring has room.
+//   Effects: SFXBANK.BIN (every effect of the game, 22,050 Hz) in the cart's second memory chip (command 53, once);
+//   an effect plays on one of the core's six voices at once - no queue, no frame's wait.
+// No core (the .rbf is not beside the .32x): no sound, the game plays.
+#ifndef SCD_SFX_BANKS
+#error "SDFX: engine/SFXBank.inc with the effects' names (tools/build_audio.py) is needed"
+#endif
+#define FX_CART(o) (*(volatile unsigned short *)(0x22000000u + (o)))
+#define FX_MUSIC_VOL 76  /* 0-127: the core's mix clamps - six voices and a track at full scale would crackle */
+#define FX_SFX_VOL 44    /* a voice, 0-127 */
+#define FX_SFX_PITCH 2048 /* the bank is at 22,050 Hz (1024 = 11,025 Hz) */
+static inline void fx_b(int b) { (void)FX_CART(0x3FFC00 + 2 * b); }
+static bool fx_there() { return FX_CART(0x3FFE00) == 0x5346 && FX_CART(0x3FFE02) >= 7 && FX_CART(0x3FFE02) < 64; }
+static bool sdfxCore = false, sdfxAsked = false; /* the core is there (asked once) */
+static bool sdfxStrm = false;                    /* a track streams */
+static unsigned short sdfxArg = 0, sdfxRp = 0;   /* its command 45 argument; the core's place in the ring when last read */
+static unsigned int sdfxFed = 0, sdfxUsed = 0;   /* bytes put into the ring, bytes the core took */
+static unsigned int sdfxLoadVbl = 0;             /* the vertical blank the last scene load ended at */
+static unsigned char sdfxVoice[6], sdfxNext = 0; /* the effect on each voice; the voice taken when all six play */
+static bool sdfx_core()
+{
+    if (!sdfxAsked) {
+        sdfxAsked = true;
+        sdfxCore  = fx_there();
+        if (sdfxCore)
+            fx_b(0xC0), fx_b(0xE0); /* every voice and the music off (a reset: the core may still play) */
+    }
+    return sdfxCore;
+}
+static void sdfx_music_off()
+{
+    if (sdfx_core())
+        fx_b(0xE0);
+    sdfxStrm = false;
+}
+#define TTL_HOLD 17 /* vertical blanks from the ring filled to the track's start (the title's: plat_music_play) */
+#define HOLD_AT(n) ((unsigned char)(0x80u | ((VBLANK_COUNT + (n)) & 0x7Fu))) /* a time to wait for, never 0 */
+static unsigned char musicHold = 0; /* 0, or the vertical blank (HOLD_AT) the track in the ring starts at */
+static void sdfx_go() /* the core starts the track that is in the ring */
+{
+    fx_b(0xD0), fx_b(FX_MUSIC_VOL), fx_b((sdfxArg & 0x8000) ? 4 : 5); /* MUSIC: volume; flags - the stream, + loop */
+    sdfxStrm = true;
+}
+static bool sdfx_start(unsigned short arg, bool now) /* arg: the track, bit 15 = it plays once */
+{
+    comm_idle();
+    SC_COMM2    = (unsigned short)((arg & 0xBFFF) | (now ? 0x4000 : 0));
+    SC_COMM12   = 0xFFFF;
+    SC_COMM8_32 = 0;
+    if (sd_cmd(45) < 0 || SC_COMM12 != 0)
+        return false; /* not on the card */
+    sdfxFed  = SC_COMM8_32;
+    sdfxUsed = 0, sdfxRp = 0, sdfxArg = arg;
+    if (musicHold) /* (held: the ring is filled now, sdfx_feed starts the track) */
+        musicHold = HOLD_AT(TTL_HOLD);
+    else
+        sdfx_go();
+    return true;
+}
+static void sdfx_music(unsigned short arg)
+{
+    if (!sdfx_core())
+        return;
+    sdfx_music_off();
+    /* a track that starts with its scene (within half a second of the load): 128 KB into the ring first - the scene's
+       first frames are long; one that starts in play: 32 KB (a few frames' time), the rest a piece at a time */
+    sdfx_start(arg, VBLANK_COUNT - sdfxLoadVbl < 30u); /* (a track started with its scene: more loads may follow) */
+}
+static void sdfx_feed(int most) __attribute__((noinline));
+static void sdfx_feed(int most) /* (COMM0 free, no pad request waiting) the stream's next pieces - 8 KB each */
+{
+    if (musicHold && ((VBLANK_COUNT - musicHold) & 0x7Fu) < 0x40u) {
+        musicHold = 0;
+        sdfx_go();
+    }
+    if (!sdfxStrm)
+        return;
+    if (!(FX_CART(0x3FFE04) & 0x100)) { /* the track ended */
+        sdfxStrm = false;
+        return;
+    }
+    const unsigned short rp = FX_CART(0x3FFE10); /* the ring's word the core fetches next, / 4 */
+    sdfxUsed += (unsigned int)(unsigned short)(rp - sdfxRp) << 3;
+    sdfxRp    = rp;
+    int ahead = (int)(sdfxFed - sdfxUsed);
+    if (ahead < -0x400) { /* the core is past what the ring holds (the game stood still for longer than that lasts;
+                             its queue alone is up to 512 bytes ahead): the track from its start */
+        const unsigned short arg = sdfxArg;
+        sdfx_music_off();
+        sdfx_start(arg, false);
+        return;
+    }
+    int n = ahead < 0x10000 ? 4 : ahead < 0x40000 ? 2 : 1;
+    if (n > most)
+        n = most;
+    for (int k = 0; k < n; ++k) {
+        if (ahead > 0x80000 - 0x8000)
+            return;
+        SC_COMM8_32 = 0;
+        if (sd_cmd(47) < 0)
+            return;
+        const unsigned int v = SC_COMM8_32 & 0xFFFF;
+        if (!v)
+            return; /* the file's end (a track that plays once), or the card failed */
+        sdfxFed += v;
+        ahead += (int)v;
+    }
+}
+static void sdfx_sfx(int id) /* effect id (the bank's entry, 1-126) on a voice now */
+{
+    const unsigned short act = FX_CART(0x3FFE04); /* bits 0-5: the voices that play */
+    int v = -1;
+    for (int i = 0; i < 6; ++i)
+        if (sdfxVoice[i] == id && (act >> i & 1)) { /* the same effect again: its voice starts again */
+            v = i;
+            break;
+        }
+    for (int i = 0; v < 0 && i < 6; ++i)
+        if (!(act >> i & 1))
+            v = i;
+    if (v < 0) {
+        v = sdfxNext;
+        if (++sdfxNext >= 6)
+            sdfxNext = 0;
+    }
+    sdfxVoice[v] = (unsigned char)id;
+    fx_b(0x80 | v), fx_b(id), fx_b(FX_SFX_VOL), fx_b(FX_SFX_VOL); /* PLAY: the sound, left, right, */
+    fx_b(FX_SFX_PITCH >> 7), fx_b(FX_SFX_PITCH & 127), fx_b(0), fx_b(0); /* pitch, no muffle, no reverb */
+}
+#endif
 static bool name_is(const char *a, const char *b) /* the same name, any case */
 {
     for (;; ++a, ++b) {
@@ -2511,13 +2784,29 @@ static void music_send(unsigned short cmd, unsigned short arg) /* the latest win
 {
     musicCmd = cmd;
     musicArg = arg;
+#if defined(SCD_SDFX)
+    musicHold = 0; /* (a command held back is replaced by this one) */
+#endif
 }
 void plat_music_play(const char *name, int loop, unsigned int)
 {
 #if SCD_HAVE_TRACKS
     for (int i = 0; i < scdTrackCount; ++i)
         if (name_is(name, scdTracks[i].name)) {
+#if defined(SCD_SDFX)
+            /* (bit 15: it plays once; bit 13: the US soundtrack's file - Data/Music/US/..., the card's MUSU/) */
+            music_send(45, (unsigned short)(scdTracks[i].track | (loop ? 0 : 0x8000) |
+                                            (name[11] == 'U' && name[12] == 'S' && name[13] == '/' ? 0x2000 : 0)));
+            /* The title. On the owner's recording of the 2011 game Sonic's turn begins 16 frames before the white
+               flash and the music is heard 7 frames into it (9 before the flash). The script asks for the track
+               while the picture still stands, before the turn: the track is opened and its ring filled then (the
+               68000 stops both SH2s for that: no stall in the turn), and the core starts it TTL_HOLD vertical
+               blanks later (sdfx_feed). */
+            if (activeStageList == STAGELIST_PRESENTATION && stageListPosition == 0)
+                musicHold = HOLD_AT(60);
+#else
             music_send(45, scdTracks[i].track);
+#endif
             musicTrack  = scdTracks[i].track;
             musicStopAt = loop ? 0 : (VBLANK_COUNT + 60u * scdTracks[i].seconds + 30u) | 1u;
             return;
@@ -2561,6 +2850,18 @@ static void audio_before_load() /* REV R4: a scene load reads the CD - the drive
         sub_cmd(54, 0);
         musicTrack = 0, musicStopAt = 0, creditsMusic = false;
     }
+#if defined(SCD_SDFX)
+    if (!sfxBankLoaded && sdfx_core()) { /* SDFX: SFXBANK.BIN -> the sound core's memory, once; COMM12 = 1 there */
+        SC_COMM12 = 0;
+        sub_cmd(53, 0);
+        sfxBankLoaded = SC_COMM12 == 1;
+        STATE(sfxBankLoaded ? 0x5C18 : 0x5C19);
+    }
+    if (sdfxCore)
+        fx_b(0xC0); /* every voice off: a new scene */
+    sfxQueued = 0;
+    return;
+#endif
     if (!sfxBankLoaded) {
         SC_COMM12 = 0;
         sub_cmd(53, 0); /* KOBOSFX.BIN -> the PCM chip; COMM12 = the number of effects */
@@ -2586,10 +2887,28 @@ static void audio_before_load() /* REV R4: a scene load reads the CD - the drive
 #endif
     sfxQueued = 0;
 }
+#if defined(SCD_SDFX)
+/* The Options Menu's cursor moved: the game's MenuButton effect from the sound core (the bank's entry 22) in the same
+   frame as the row lights up. With DEBUG MODE on, the 32X's own sound too - a short burst on its PWM, which goes
+   through none of the cart: on a recording the row's change, the 32X's click and the cart's click show where a delay
+   is (the owner, 27 Dec 2026: "the sound effects are a few seconds late" - not so in the emulator). */
+void plat_menu_tick()
+{
+    if (sfxBankLoaded)
+        sdfx_sfx(22);
+}
+#else
+void plat_menu_tick() {}
+#endif
 void plat_sfx_play(int sfx, int)
 {
     if (sfx < 0 || sfx >= 0x100 || !sfxBankLoaded)
         return;
+#if defined(SCD_SDFX)
+    if (sfxName[sfx] && sfxName[sfx] < 127) /* SDFX: the bank's entry is the name's number - on a voice at once */
+        sdfx_sfx(sfxName[sfx]);
+    return;
+#endif
 #ifdef SCD_SFX_BANKS
     const int n            = sfxName[sfx]; /* REV R4D */
     const unsigned char id = n && n <= SCD_SFX_NAMES ? scdSfxBankMap[sfxBank][n - 1] : 0;
@@ -2821,6 +3140,9 @@ unsigned int plat_pad() SCD_HOT; /* R1W: SDRAM */
 static unsigned int padLatch = 0, padPollVbl = 0;
 static void pad_service()
 {
+#if SCD_FPGA
+    ssx_post_floor(); /* SONIC CD32X FPGA: FRAME at the picture's first draw (every draw call comes through here) */
+#endif
     if (VBLANK_COUNT == padPollVbl)
         return;
     padPollVbl = VBLANK_COUNT;
@@ -2829,6 +3151,9 @@ static void pad_service()
         padLatch |= padNow;
     }
     if (!padPending && !musicInFlight && !musicCmd && comm0_free()) {
+#if defined(SCD_SDFX)
+        sdfx_feed(1); /* SDFX: the music's next piece (a picture can take many vertical blanks) */
+#endif
         SC_COMM0   = 48;
         padPending = true;
     }
@@ -2844,7 +3169,17 @@ unsigned int plat_pad()
     if (musicStopAt && (int)(VBLANK_COUNT - musicStopAt) >= 0) /* REV R4: a track the game does not loop has ended */
         plat_music_stop();
     if (!padPending && !musicInFlight && comm0_free()) {
+#if defined(SCD_SDFX)
+        if (musicCmd) { /* SDFX: the music's command to the sound core, now (sub_cmd: 45 and 54 are the core's) */
+            const unsigned short c = musicCmd, a = musicArg;
+            musicCmd = 0;
+            sub_cmd(c, a);
+        }
+        sdfx_feed(4); /* the stream's next pieces (and a held track's command set: sent next frame, above) */
+        if (0) {
+#else
         if (musicCmd) { /* REV R4: a music command in the request's place this frame */
+#endif
             SC_COMM2      = musicArg;
             SC_COMM0      = musicCmd;
             musicCmd      = 0;
@@ -2995,7 +3330,11 @@ unsigned int plat_engine_sum() /* FNV-1a over the engine image's 32-bit words (i
     static unsigned int sum = 0;
     static bool done        = false;
     if (!done) {
+#if defined(SCD_SDFX)
+        const unsigned int *p = (const unsigned int *)scd_image_start;
+#else
         const unsigned int *p = (const unsigned int *)0x02000000;
+#endif
         unsigned int n = SCD_BOOT_RECORD[1] / 4, h = 0x811C9DC5u;
         for (unsigned int i = 0; i < n; ++i) h = (h ^ p[i]) * 0x01000193u;
         sum  = h;
@@ -3113,7 +3452,11 @@ static int sd_open_first(unsigned short number)
    scd_cart_sum, SDRAM: boot record [8]). A mismatch: the run again chunk by chunk, the old verified way. Cart code from
    here (REV R4C, not SDRAM): the SH2 must not touch the cart only WHILE a command 46 runs - sd_cmd (SDRAM) waits for it
    to finish, and its caller runs on after that. */
+#if defined(SCD_SDFX)
+#define SCD_CHUNK_RUN 16 /* SDFX: one copy by the cart's MCU - 512 KB, a tenth of a second */
+#else
 #define SCD_CHUNK_RUN 4 /* the Sub-CPU's CHUNK_RUN_MAX (its 128 KB Word RAM bank) */
+#endif
 typedef unsigned int (*ScdCartSum)(unsigned int at, unsigned int bytes);
 static int sd_load_one(unsigned int c) /* the old way: one chunk, verified by the Sub-CPU; -2 no answer, 1 bad */
 {
@@ -3137,7 +3480,20 @@ static int sd_load_list(unsigned int cartAt) /* the listed chunks of the file at
         int j = i + 1;
         while (j < loadCount && loadList[j] <= last + 2u && loadList[j] < first + SCD_CHUNK_RUN) last = loadList[j++];
         bool ok = false;
-        if (last > first && cartSum) {
+#if defined(SCD_SDFX)
+        { /* SDFX: the run in one command - the MCU copies from the card into the cart, the 68000 answers 0 = done */
+            (void)cartSum;
+            SC_COMM8_32 = loadLen;
+            SC_COMM2    = (unsigned short)(first | (last - first) << 8);
+            SC_COMM12   = 0xFFFF;
+            if (sd_cmd_long(46) < 0)
+                return -2;
+            if (SC_COMM12 != 0)
+                bad++;
+            ok = true;
+        }
+#endif
+        if (!ok && last > first && cartSum) {
             unsigned int from = first << 15, to = (last + 1) << 15;
             if (to > loadLen)
                 to = loadLen;
@@ -3257,7 +3613,7 @@ static int sd_slot(unsigned int slot) /* the opened file's cart slot (128 KB eac
    0x300000, 0x380000 = banks 26, 27), the cart test stops at page 6, and the menu's own pages (REV R4I: its 2.2 MB
    image in page 6 with its tail in page 7) are off - the save screen loads in page 0 as it does on the 4 MB cart.
    Pages 0-6 = 14 MB: the four act pages and all four slots are unchanged. */
-#if defined(CART_ED)
+#if defined(CART_ED) || defined(SCD_SDFX) /* (SDFX: the EverDrive too - a scene comes from the card in a second) */
 #define BIG_ED 1
 #else
 #define BIG_ED 0
@@ -4259,6 +4615,9 @@ void plat_stage_loaded() /* line 10: STATE:5Lnn = list L, scene nn (5000 = the t
     } /* a sample posted just now must not overwrite the code below */
     STATE(0x5000 | ((unsigned int)activeStageList << 8) | ((unsigned int)stageListPosition & 0xFF));
     scdDemoFrom = presented; /* REV R4: the scripted pad from the stage's start */
+#if defined(SCD_SDFX)
+    sdfxLoadVbl = VBLANK_COUNT; /* (the scene's music starts now: its first pieces at once - sdfx_music) */
+#endif
 #if SCD_PLANES
     if (pmScene)
         pm_begin(); /* REV R4C: the 32X picture mode (no act file) */

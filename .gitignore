@@ -23,3 +23,8 @@ cd32x/build*/
 *.wav
 __pycache__/
 _transfer/
+
+# SDFX: the game data and the card folder are made from the game - not ours to publish
+/game_data/
+/out_sdfx/
+sdfx/*/build/

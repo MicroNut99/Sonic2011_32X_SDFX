@@ -168,7 +168,7 @@ def menu_mdg(src):
 # the bottom of the screen on plane B over OpenJazz's plasma (the 32X), as in MicroNut99's Sonic32XPlus1-RealHardware
 # (mars/menu.asm, mars/tools/credits_roll.py): every letter shaded by its row from white (top) to blue (bottom), a dark
 # shadow one pixel right and down - here in the game's own 8 x 8 font (SystemText.gif), each row doubled (8 x 16).
-CREDITS = [["SONIC THE HEDGEHOG CD", "SONIC TEAM  SEGA 1993"],
+CREDITS_DISC = [["SONIC THE HEDGEHOG CD", "SONIC TEAM  SEGA 1993"],
            ["SONIC CD 2011", "BLIT SOFTWARE  CHRISTIAN WHITEHEAD"],
            ["RETRO ENGINE", 'CHRISTIAN "TAXMAN" WHITEHEAD'],
            ["RSDKV3 DECOMPILATION", "RUBBERDUCKYCOOLY  ST\u00d7TIC"],
@@ -177,6 +177,21 @@ CREDITS = [["SONIC THE HEDGEHOG CD", "SONIC TEAM  SEGA 1993"],
            ["PLASMA", "OPENJAZZ  ALIREZA NEJATI"],
            ["SEGA CD32X PORT", "MICRONUT99"],
            ["THANK YOU FOR PLAYING!"]]
+# SDFX (the owner, 27 Dec 2026: "similar to Saturn_MetalSlugX" - its ABOUT page's lines and order: the game, who
+# translated it, whose game it is, whose work it stands on, the test emulator, the owner)
+CREDITS_SDFX = [["SONIC CD 2011", "SEGA 32X SDFX"],
+                ["PORT BY ANTHROPIC", "CLAUDE AND FABLE AI"],
+                ["SEGA  SONIC TEAM", "THE GAME, 1993"],
+                ["CHRISTIAN WHITEHEAD", "SONIC CD 2011"],
+                ["RUBBERDUCKYCOOLY  ST\u00d7TIC", "RSDKV3 DECOMPILATION"],
+                ["CHILLY WILLY", "SEGA CD AND 32X CODE"],
+                ["VICTOR LUCHITS  VICIIOUS", "32X FRAMEWORK"],
+                ["KRIKZZ", "MEGA EVERDRIVE PRO"],
+                ["OPENJAZZ  ALIREZA NEJATI", "PLASMA"],
+                ["ARES", "THE TEST EMULATOR"],
+                ["TECH MONKEY", "MICRONUT99"],
+                ["THANK YOU FOR PLAYING!"]]
+CREDITS = CREDITS_SDFX if os.environ.get("SCD_SPLASH_NOBAR") == "1" else CREDITS_DISC   # (sdfx/build.sh sets it)
 CR_PITCH, CR_GAP, CR_TOP, CR_END = 20, 12, 8, 64  # line to line, extra after a group, before the first, after the last
 CR_GLYPHS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"   # the CD player line's letters (plane A, two cells each)
 CR_INNER = [(255, 255, 255), (226, 234, 255), (196, 210, 255), (164, 184, 250), (134, 156, 240), (106, 128, 228)]
