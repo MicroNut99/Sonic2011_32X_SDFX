@@ -24,6 +24,8 @@ draws the special stages' floor.
 Not every act has been played to its end on the console. In the emulator: every regular act's start, all eight special stages (their skies set beside
 recordings of the 2011 game: the same pictures and colours), the menus, the credits, the save.
 
+**To play it: [PLAYERS_README.md](PLAYERS_README.md).**
+
 ## What it is
 
 - **The 2011 game's own engine and data**: its scripts, physics, objects, levels and both soundtracks, from
