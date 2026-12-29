@@ -849,7 +849,58 @@ struct PmFaceJob {
     int top, bottom, alpha, a16;
     unsigned char c;
     bool exact;
+#ifdef PM_MENU_T
+    const unsigned char *t;     /* SDFX R14: the menus' picture, or 0 (c: the wedge, 0-3) */
+    volatile unsigned short *sp; /* this face's spans in this buffer (a line: first x, last x - 1, 0: none - and the two before), or 0 */
+#endif
 };
+#ifdef PM_MENU_T
+/* SDFX R14: a face's row from the menus' picture (tools/sdfx_menu.py): a pixel's class | this wedge (never 0) */
+static inline void pm_t_span(unsigned int off, int n, const unsigned char *t, unsigned char w)
+{
+    if (n <= 0)
+        return;
+    if (off & 1) {
+        PM_O8(off, *t | w);
+        ++off, ++t, --n;
+    }
+    const unsigned short w2 = (unsigned short)(w << 8 | w);
+    for (; n >= 2; n -= 2, off += 2, t += 2) PM_W16(off, PM_BE16(t) | w2);
+    if (n)
+        PM_O8(off, *t | w);
+}
+/* n pixels get wedge w, their class kept: the picture is there already. A sprite's pixel there is left as it is (qm:
+   a bit a quad of colours - the classes') */
+static inline void pm_w_span(unsigned int off, int n, unsigned char w, const unsigned char *qm)
+{
+#define PM_ISQ(b) ((qm[(b) >> 5] >> (((b) >> 2) & 7)) & 1)
+    if (n <= 0)
+        return;
+    if (off & 1) {
+        const unsigned short v = PM_FB16[(off - 1) >> 1];
+        if (PM_ISQ(v & 0xFF))
+            PM_W16(off - 1, (v & 0xFFFC) | w);
+        ++off, --n;
+    }
+    const unsigned short wh = (unsigned short)(w << 8);
+    for (; n >= 2; n -= 2, off += 2) {
+        const unsigned short v = PM_FB16[off >> 1];
+        unsigned short nv      = v;
+        if (PM_ISQ(v >> 8))
+            nv = (unsigned short)((nv & 0xFCFF) | wh);
+        if (PM_ISQ(v & 0xFF))
+            nv = (unsigned short)((nv & 0xFFFC) | w);
+        if (nv != v)
+            PM_W16(off, nv);
+    }
+    if (n) {
+        const unsigned short v = PM_FB16[off >> 1];
+        if (PM_ISQ(v >> 8))
+            PM_W16(off, (v & 0xFCFF) | wh);
+    }
+#undef PM_ISQ
+}
+#endif
 static void pm_face_part(const PmFaceJob *j, int part, int parts)
 {
     const int mask = parts - 1, alpha = j->alpha, a16 = j->a16;
@@ -858,13 +909,26 @@ static void pm_face_part(const PmFaceJob *j, int part, int parts)
         if (((faceTop - j->top) & mask) != part)
             continue;
         int startX = pmLineStart[faceTop], endX = pmLineEnd[faceTop];
-        if (startX >= PM_STRIDE || endX <= 0)
+        if (startX >= PM_STRIDE || endX <= 0) {
+#ifdef PM_MENU_T
+            if (j->sp)
+                j->sp[faceTop * 4] = 1, j->sp[faceTop * 4 + 1] = 0;
+#endif
             continue;
+        }
         if (startX < 0)
             startX = 0;
         if (endX > PM_STRIDE - 1)
             endX = PM_STRIDE - 1;
         unsigned int off = (unsigned int)(PM_STRIDE * faceTop + startX);
+#ifdef PM_MENU_T
+        if (j->t) {
+            if (j->sp)
+                j->sp[faceTop * 4] = (unsigned short)startX, j->sp[faceTop * 4 + 1] = (unsigned short)endX;
+            pm_t_span(off, endX - startX + 1, j->t + off, c);
+            continue;
+        }
+#endif
         if (alpha == 0xFF) {
             pm_fill_span(off, endX - startX + 1, c);
             if (!j->exact)
@@ -895,6 +959,10 @@ static void pm_face(void *v, unsigned int colour) /* DrawFace */
         faceTop = 0;
     if (faceBottom > PM_LINES)
         faceBottom = PM_LINES;
+#ifdef PM_MENU_T
+    if (alpha >= 0xF0 && pm_menu_face_fast(verts, vA, vB, vC, vD, faceTop, faceBottom, colour & 0xFFFFFF))
+        return; /* SDFX R14: (its spans are kept: the pixels that changed owner are set after the last face) */
+#endif
     PM_DIRTY(0, faceTop, PM_STRIDE, faceBottom + 1);
     for (int i = faceTop; i <= faceBottom && i < PM_LINES; ++i) { /* (and the row below: the scan edges look at it) */
         pmLineStart[i] = 100000;
@@ -907,6 +975,16 @@ static void pm_face(void *v, unsigned int colour) /* DrawFace */
     pm_scan_edge(&verts[vC], &verts[vD]);
     pm_scan_edge(&verts[vB], &verts[vD]);
     PmFaceJob j;
+#ifdef PM_MENU_T
+    j.t = alpha >= 0xF0 ? PM_MENU_T() : 0; /* (a face's alpha is 0xFE at most) */
+    j.sp = 0;
+    if (j.t) {
+        j.c = (unsigned char)pm_menu_w(colour & 0xFFFFFF);
+        if (pm_menu_face(&j, faceTop, faceBottom))
+            return; /* (its spans are kept: the faces' pixels that changed owner are set after the last face) */
+    }
+    else
+#endif
     j.c      = (unsigned char)pm_nearest((int)((colour >> 16) & 0xFF), (int)((colour >> 8) & 0xFF), (int)(colour & 0xFF));
     j.a16    = pm_alpha16(alpha);
     j.alpha  = alpha;

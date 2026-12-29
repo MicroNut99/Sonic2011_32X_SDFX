@@ -349,6 +349,83 @@ struct TtlGen {
 #define TTL_FILE ((const unsigned char *)0x02380000u)
 static inline const unsigned short *ttl_t3() { return (const unsigned short *)(TTG->file + 0xB0); }
 static inline int ttl_steps() { return (ttl_t3()[3] + 2) / 3 + 1; }
+/* R14 (the owner, 29 Dec: "4. menu animation. smoother, faster" - 10.9 pictures a second on the console): the menus'
+   background - four turning wedges (faces) and Sonic's picture over them twice at half alpha, three whole screens a
+   frame - is one pass: a face's rows are filled from a picture of classes (FLR/MENU.BIN, tools/sdfx_menu.py; the
+   68000 loads it into the cart, command 80 op 11) | the wedge's number, and the classes' colours are mixed from the
+   frame's palette (menu_bg_colours). On for a frame when the frame before drew both of Sonic's pictures and no sprite
+   of another sheet than the menus' two (their colours are where the classes' are). Its state, like TTG, in the
+   Genesis sprite list's array (unused in the 32X picture mode), cleared by pm_begin. */
+struct MenuBg {
+    const unsigned char *map; /* the file in the cart, or 0 */
+    unsigned char on, seen, tried, nw, foreign, sheetA, sheetB, next;
+    unsigned int wcol[4];     /* the wedges' colours (0xRRGGBB) */
+    /* the picture kept from frame to frame (below: MB_HD) */
+    unsigned short gen;       /* this scene's mark in a buffer's record */
+    unsigned char store, fast, bad, cool, faceN, callN, unsafe, faces;
+    unsigned char qm[8];      /* the classes' quads of colours, a bit each (pm_w_span) */
+    unsigned char resolved;   /* this frame's faces are in the picture (menu_bg_resolve) */
+    unsigned char rowH;       /* rowChg is of a sprite this high (0: none), from rowAt */
+    const unsigned char *rowAt;
+    unsigned char rowChg[32]; /* a bit a row of that sprite: it differs from the row above (menu_bg_call) */
+};
+/* R14, step 2: THE PICTURE STAYS IN THE BUFFER. A buffer the SH2 draws into holds its picture of two frames ago: the
+   classes are the same, only the wedges turned a little and the sprites were drawn over it. So each buffer keeps a
+   record in its own spare room (the layout pool's end, when the scene's pool leaves it: store) - each face's span a
+   line, and the frame's draw calls (place, size, what) - and a frame then
+     - draws no face: their spans are kept, and after the last one each line's pixels that changed owner - the last
+       face over a pixel has it, as when they are drawn - get their wedge's two bits (menu_bg_resolve, both SH2s;
+       pm_w_span: no read from the cart, a sprite's pixel left alone);
+     - puts the picture back (from the cart, by the faces' spans) under a draw call that moved or changed, before it is
+       drawn again;
+     - leaves out a draw call that is where and what it was in this buffer, unless it lies on one of this frame's
+       changed places (the touched list: it is drawn again there, in its turn).
+   Where a changed call's old place lies under calls drawn earlier this frame, their parts there are drawn again after
+   the picture is put back (the record has each call's own arguments). What cannot be done so - a flipped sprite's part,
+   more calls than the record holds - makes the frame not shown (bad) and the next ones whole for a while (cool).
+   Scaled and turned sprites and textured faces: whole frames. */
+#define MB_AT 0x1C000
+/* (the records but the spans are in SDRAM - the Genesis sprite list's memory again, 4 KB, all of it unused in the
+   picture mode: a read from the frame buffer costs several times one from SDRAM, and the calls' list is read whole
+   every frame) */
+#define MB_CALLS 32
+#define PM_LINES_N 224
+#define MB_LW 10
+#define MB_TMAX 7
+struct MbBuf {
+    unsigned short hd[44];              /* [0] gen, [1] faces, [2] calls, [4+f] 0x100 | wedge; the lines face f's spans are
+                                           within: [12+f] top, [20+f] bottom now, [28+f], [36+f] before */
+    unsigned short ls[MB_CALLS][MB_LW]; /* x, y, w, h, kind (0 sprite, 1 rectangle), then sprX, sprY, sheet << 8 | direction, alpha - or R, G, B, A */
+};
+struct MbStore {
+    MbBuf b[2];
+    unsigned short tc[1 + 4 * MB_TMAX + 3]; /* [0] touched places this frame (8: more), then x, y, w, h each */
+    unsigned char cur;                      /* the buffer drawn into */
+    short ls[PM_LINES_N], le[PM_LINES_N];   /* a face's edges, scanned (pm_menu_face_fast) */
+    unsigned char chg[PM_LINES_N / 8];      /* this frame: a bit a line - a face's span moved there */
+};
+
+#define MBS ((MbStore *)(void *)((unsigned char *)&sprites + 1024))
+#define MB_HD (MBS->b[MBS->cur].hd)
+#define MB_LS (&MBS->b[MBS->cur].ls[0][0])
+#define MB_TC (MBS->tc)
+#define MB_SP ((volatile unsigned short *)(0x24000000 + MB_AT)) /* 8 faces, a line: first x, last x, and the buffer's before this frame */
+struct PmFaceJob;
+static bool pm_menu_face(PmFaceJob *j, int top, int bottom);
+static bool pm_menu_face_fast(const Vertex *v, int vA, int vB, int vC, int vD, int top, int bottom, unsigned int rgb);
+#define MNB ((MenuBg *)(void *)((unsigned char *)sprites.draw + 64))
+#define PM_MENU_T() (MNB->on ? MNB->map + 0x100 : (const unsigned char *)0)
+static int pm_menu_w(unsigned int rgb) __attribute__((noinline));
+static int pm_menu_w(unsigned int rgb)
+{
+    MenuBg *m = MNB;
+    for (int i = 0; i < m->nw; ++i)
+        if (m->wcol[i] == rgb)
+            return i;
+    const int i = m->nw < 4 ? m->nw++ : (m->next++ & 3);
+    m->wcol[i]  = rgb;
+    return i;
+}
 #endif
 static void sgb_pause()
 {
@@ -1648,12 +1725,566 @@ void scd_pm_clear(int index)
 {
     pmDrew = true;
     pad_service(); /* REV R4D */
+#if defined(SCD_SDFX)
+    if (!floorHW && MNB->on)
+        return; /* R14: (the menus' faces cover the screen) */
+#endif
     pm_clear(index);
 }
+#if defined(SCD_SDFX)
+static bool menu_bg_sprite(int width, int height, int sprX, int sprY, int sheetID, int alpha) __attribute__((noinline));
+static bool menu_bg_name(int sheetID, bool one) /* the sheet's file is MenuGfx1 / MenuGfx */
+{
+    const char *n = gfxSurface[sheetID].fileName;
+    for (; *n; ++n)
+        if (n[0] == 'M' && n[1] == 'e' && n[2] == 'n' && n[3] == 'u' && n[4] == 'G' && n[5] == 'f' && n[6] == 'x')
+            return !one || n[7] == '1';
+    return false;
+}
+static bool menu_bg_sprite(int width, int height, int sprX, int sprY, int sheetID, int alpha)
+{
+    MenuBg *m = MNB;
+    if (m->foreign)
+        return false;
+    if (width == 320 && height == 224 && !sprX && !sprY && alpha == 128) { /* Sonic's picture: left out while on */
+        if (m->sheetA != sheetID) {
+            if (!menu_bg_name(sheetID, true)) {
+                m->foreign = 1;
+                return false;
+            }
+            m->sheetA = (unsigned char)sheetID;
+        }
+        m->seen++;
+        return m->on;
+    }
+    if (sheetID != m->sheetA && sheetID != m->sheetB) {
+        if (menu_bg_name(sheetID, false))
+            m->sheetB = (unsigned char)sheetID;
+        else
+            m->foreign = 1;
+    }
+    return false;
+}
+static int sd_cmd_long(unsigned short cmd) SCD_HOT_NOINLINE;
+static unsigned int pm_pool_used();
+static void menu_bg_roll() __attribute__((noinline));
+static void menu_bg_roll() /* a frame's end: the next one's way */
+{
+    MenuBg *m = MNB;
+    if (m->seen >= 2 && !m->foreign && !m->map && !m->tried) {
+        m->tried = 1;
+        comm_idle();
+        SC_COMM2  = 11;
+        SC_COMM12 = 0xFFFF;
+        sd_cmd_long(80);
+        mdgInCart = 0; /* (the acts' file's place in the cart) */
+        if (SC_COMM12 == 1) {
+            *(volatile unsigned char *)0xFFFFFE92 = 0x11; /* purge the cache: the cart's contents changed */
+            const unsigned short *h = (const unsigned short *)0x02380000u;
+            if (h[0] == 0x4D54 && h[1] == 0x3031 && h[2] <= 60 && h[3] == PM_STRIDE && h[4] == PM_LINES) {
+                m->map   = (const unsigned char *)h;
+                m->gen   = (unsigned short)(0x8000 | (VBLANK_COUNT & 0x7FFF));
+                m->store = PM_FB_POOL + pm_pool_used() <= MB_AT;
+                for (int k = 0; k < 8; ++k) m->qm[k] = 0;
+                for (int k = 0; k < (int)h[2]; ++k) {
+                    const unsigned int q = ((const unsigned char *)h)[16 + k * 4];
+                    m->qm[q >> 5] |= (unsigned char)(1u << ((q >> 2) & 7));
+                }
+            }
+        }
+    }
+    m->on      = m->map && m->seen >= 2 && !m->foreign;
+    m->seen    = 0;
+    m->foreign = 0;
+    MBS->cur   = (unsigned char)(MARS_VDP_FBCTL & 1); /* (after the swap: the buffer the next frame is drawn into) */
+    /* (the buffer the next frame is drawn into: its record of this scene, of a frame with as many faces) */
+    m->fast = m->on && m->store && !m->cool && !m->unsafe && MB_HD[0] == m->gen && MB_HD[1] == m->faces;
+    if (m->cool)
+        m->cool--;
+    m->faceN = m->callN = m->bad = m->unsafe = m->resolved = 0;
+    if (m->store) {
+        MB_TC[0] = 0;
+        for (int k = 0; k < PM_LINES_N / 8; ++k) MBS->chg[k] = 0;
+    }
+}
+/* the classes' colours: a pixel is  kw * wedge + K  (kw 1, 1/2, 1/4; K from the picture's two colours there - the
+   engine's half-alpha blend, twice), then the frame's fade as every colour's */
+static void menu_bg_colours(const unsigned short *pal, int a, int fr, int fg, int fb) __attribute__((noinline));
+static void menu_bg_colours(const unsigned short *pal, int a, int fr, int fg, int fb)
+{
+    const MenuBg *m                = MNB;
+    const unsigned char *t         = m->map + 16;
+    const int n                    = ((const unsigned short *)m->map)[2], ia = 0xFF - a;
+    volatile unsigned short *cram = SC_CRAM;
+    for (int k = 0; k < n; ++k, t += 4) {
+        int kq = 4, kr = 0, kg = 0, kb = 0; /* quarters */
+        if (t[1]) {
+            const unsigned int c = pal[t[1]];
+            kq = 2, kr = (int)(c >> 11) * 2, kg = (int)((c >> 6) & 31) * 2, kb = (int)(c & 31) * 2;
+        }
+        if (t[2]) {
+            const unsigned int c = pal[t[2]];
+            kq >>= 1, kr = (kr >> 1) + (int)(c >> 11) * 2, kg = (kg >> 1) + (int)((c >> 6) & 31) * 2, kb = (kb >> 1) + (int)(c & 31) * 2;
+        }
+        for (int w = 0; w < m->nw; ++w) {
+            const unsigned int wc = m->wcol[w];
+            int r = (kq * (int)((wc >> 19) & 31) + kr) >> 2, g = (kq * (int)((wc >> 11) & 31) + kg) >> 2, b = (kq * (int)((wc >> 3) & 31) + kb) >> 2;
+            if (a > 0) {
+                r = (ia * r >> 8) + (a * fr >> 8);
+                g = (ia * g >> 8) + (a * fg >> 8);
+                b = (ia * b >> 8) + (a * fb >> 8);
+            }
+            const unsigned short v = (unsigned short)(0x8000 | b << 10 | g << 5 | r);
+            cram[t[0] + w]         = v == 0x8000 ? 0x8400 : v;
+        }
+    }
+}
+/* a fast frame's face: its edges into SDRAM (pm_scan_edge's arithmetic; its arrays are in the frame buffer, read and
+   written a line an edge), then its spans into the buffer's record, the ones before kept beside them */
+static void mb_edge(const Vertex *a, const Vertex *b, short *ls, short *le)
+{
+    int bottom, top;
+    if (a->y == b->y)
+        return;
+    if (a->y >= b->y)
+        top = b->y, bottom = a->y + 1;
+    else
+        top = a->y, bottom = b->y + 1;
+    if (top > PM_LINES - 1 || bottom < 0)
+        return;
+    if (bottom > PM_LINES)
+        bottom = PM_LINES;
+    int fullX       = a->x << 16;
+    const int fullY = PM_DIV((b->x - a->x) << 16, b->y - a->y);
+    if (top < 0) {
+        fullX -= top * fullY;
+        top = 0;
+    }
+    for (int i = top; i < bottom; ++i) {
+        const int x = fullX >> 16;
+        if (x < ls[i])
+            ls[i] = (short)(x < -32000 ? -32000 : x);
+        if (x > le[i])
+            le[i] = (short)(x > 32000 ? 32000 : x);
+        fullX += fullY;
+    }
+}
+static bool pm_menu_face_fast(const Vertex *v, int vA, int vB, int vC, int vD, int top, int bottom, unsigned int rgb)
+{
+    MenuBg *m = MNB;
+    if (!m->on || !m->store || !m->fast || m->faceN >= 8)
+        return false;
+    const int f = m->faceN++;
+    if (MB_HD[4 + f] != (unsigned short)(0x100 | pm_menu_w(rgb)))
+        m->bad = 1; /* (another wedge: the frame again, whole) */
+    short *ls = MBS->ls, *le = MBS->le;
+    for (int y = top; y <= bottom && y < PM_LINES; ++y) ls[y] = 32000, le[y] = -32000;
+    mb_edge(&v[vA], &v[vB], ls, le);
+    mb_edge(&v[vA], &v[vC], ls, le);
+    mb_edge(&v[vA], &v[vD], ls, le);
+    mb_edge(&v[vB], &v[vC], ls, le);
+    mb_edge(&v[vC], &v[vD], ls, le);
+    mb_edge(&v[vB], &v[vD], ls, le);
+    unsigned short *hd = MB_HD;
+    int y0 = top, y1 = bottom; /* (the lines its spans are, were, and were before that: no other is read or written) */
+    if (hd[12 + f] < y0)
+        y0 = hd[12 + f];
+    if (hd[28 + f] < y0)
+        y0 = hd[28 + f];
+    if (hd[20 + f] > y1)
+        y1 = hd[20 + f];
+    if (hd[36 + f] > y1)
+        y1 = hd[36 + f];
+    if (y1 > PM_LINES)
+        y1 = PM_LINES;
+    hd[28 + f] = hd[12 + f], hd[36 + f] = hd[20 + f];
+    hd[12 + f] = (unsigned short)top, hd[20 + f] = (unsigned short)bottom;
+    volatile unsigned int *o = (volatile unsigned int *)(MB_SP + f * (PM_LINES * 4) + y0 * 4);
+    for (int y = y0; y < y1; ++y, o += 2) {
+        int a = 1, b = 0;
+        if (y >= top && y < bottom) {
+            a = ls[y], b = le[y];
+            if (a >= PM_STRIDE || b <= 0)
+                a = 1, b = 0;
+            else {
+                if (a < 0)
+                    a = 0;
+                if (b > PM_STRIDE - 1)
+                    b = PM_STRIDE - 1;
+            }
+        }
+        const unsigned int was = o[0], now = (unsigned int)(a << 16) | (unsigned int)(b & 0xFFFF);
+        o[1] = was;
+        if (was != now) {
+            o[0] = now;
+            MBS->chg[y >> 3] |= (unsigned char)(1 << (y & 7));
+        }
+    }
+    return true;
+}
+static bool pm_menu_face(PmFaceJob *j, int top, int bottom) /* (pm_face, its edges scanned) true: not drawn */
+{
+    MenuBg *m = MNB;
+    const int f = m->faceN++;
+    if (!m->store || f >= 8)
+        return false;
+    volatile unsigned short *hd = MB_HD, *sp = MB_SP + f * (PM_LINES * 4);
+    for (int y = 0; y < PM_LINES; ++y)
+        if (y < top || y >= bottom)
+            sp[y * 4] = 1, sp[y * 4 + 1] = 0;
+    hd[4 + f] = (unsigned short)(0x100 | j->c);
+    hd[12 + f] = (unsigned short)top, hd[20 + f] = (unsigned short)bottom, hd[28 + f] = 0, hd[36 + f] = PM_LINES; /* (before: not known) */
+    j->sp     = sp;
+    return false;
+}
+struct MbResolve {
+    int nf;
+    const unsigned char *qm;
+};
+/* A pixel's owner is the last face whose span holds it. It can have changed only where some face's span did: on those
+   pixels (a face's span now, less its span before, and the other way round - two short runs at most) the owner is
+   looked up and its wedge set, a run at a time. */
+static void mb_resolve_part(const MbResolve *j, int part, int parts)
+{
+    volatile unsigned short *hd = MB_HD;
+    const int nf = j->nf;
+    unsigned char w[8];
+    short lo[8], hi[8];
+    for (int f = 0; f < nf; ++f) {
+        w[f]  = (unsigned char)(hd[4 + f] & 3);
+        lo[f] = (short)(hd[12 + f] < hd[28 + f] ? hd[12 + f] : hd[28 + f]);
+        hi[f] = (short)(hd[20 + f] > hd[36 + f] ? hd[20 + f] : hd[36 + f]);
+    }
+    const unsigned char *chg = MBS->chg;
+    for (int y = part; y < PM_LINES; y += parts) {
+        if (!((chg[y >> 3] >> (y & 7)) & 1))
+            continue; /* (no span moved on this line) */
+        short s[8], e[8], so[8], eo[8];
+        bool same = true;
+        for (int f = 0; f < nf; ++f) {
+            if (y < lo[f] || y >= hi[f]) { /* (none there, now or before) */
+                s[f] = so[f] = 1, e[f] = eo[f] = 0;
+                continue;
+            }
+            volatile unsigned int *o = (volatile unsigned int *)(MB_SP + f * (PM_LINES * 4) + y * 4);
+            const unsigned int a = o[0], b = o[1];
+            s[f] = (short)(a >> 16), e[f] = (short)a, so[f] = (short)(b >> 16), eo[f] = (short)b;
+            if (a != b)
+                same = false;
+        }
+        if (same)
+            continue;
+        const unsigned int row = (unsigned int)(PM_STRIDE * y);
+        for (int g = 0; g < nf; ++g) {
+            if (s[g] == so[g] && e[g] == eo[g])
+                continue;
+            short iv[8]; /* where face g's span changed: now less before, before less now */
+            int n = 0;
+            for (int t = 0; t < 2; ++t) {
+                const int a0 = t ? so[g] : s[g], a1 = t ? eo[g] : e[g], b0 = t ? s[g] : so[g], b1 = t ? e[g] : eo[g];
+                if (a0 > a1)
+                    continue;
+                if (b0 > b1 || b1 < a0 || b0 > a1) {
+                    iv[n++] = (short)a0, iv[n++] = (short)a1;
+                    continue;
+                }
+                if (a0 < b0)
+                    iv[n++] = (short)a0, iv[n++] = (short)(b0 - 1);
+                if (a1 > b1)
+                    iv[n++] = (short)(b1 + 1), iv[n++] = (short)a1;
+            }
+            for (int k = 0; k < n; k += 2) {
+                int x = iv[k];
+                const int x1 = iv[k + 1];
+                while (x <= x1) {
+                    int own = -1, end = x1;
+                    for (int f = nf - 1; f >= 0; --f)
+                        if (s[f] <= x && x <= e[f]) {
+                            own = f;
+                            break;
+                        }
+                    if (own >= 0 && e[own] < end)
+                        end = e[own];
+                    for (int f = own + 1; f < nf; ++f) /* a later face begins inside the run */
+                        if (s[f] > x && s[f] <= e[f] && s[f] - 1 < end)
+                            end = s[f] - 1;
+                    if (own >= 0)
+                        pm_w_span(row + (unsigned int)x, end - x + 1, w[own], j->qm);
+                    x = end + 1;
+                }
+            }
+        }
+    }
+}
+PM_SPLIT_FN(mb_resolve_part, MbResolve)
+static void menu_bg_resolve() __attribute__((noinline));
+static void menu_bg_resolve() /* (a fast frame, after its last face) */
+{
+    MenuBg *m = MNB;
+    m->resolved = 1;
+    MbResolve j;
+    j.nf = m->faceN < 8 ? m->faceN : 8;
+    j.qm = m->qm;
+    PM_SPLIT(mb_resolve_part, &j);
+}
+static void menu_bg_restore(int x, int y, int w, int h) __attribute__((noinline));
+static void menu_bg_restore(int x, int y, int w, int h) /* the picture again in that rectangle (the faces are drawn) */
+{
+    const MenuBg *m = MNB;
+    int x1 = x + w - 1, y1 = y + h;
+    if (x < 0)
+        x = 0;
+    if (y < 0)
+        y = 0;
+    if (x1 > SCREEN_XSIZE - 1)
+        x1 = SCREEN_XSIZE - 1;
+    if (y1 > PM_LINES)
+        y1 = PM_LINES;
+    const unsigned char *t         = m->map + 0x100;
+    volatile unsigned short *hd = MB_HD;
+    const int nf = m->faceN < 8 ? m->faceN : 8;
+    unsigned char wf[8];
+    for (int f = 0; f < nf; ++f) wf[f] = (unsigned char)(hd[4 + f] & 3);
+    for (; y < y1; ++y) {
+        int f = nf - 1;
+        for (; f >= 0; --f) { /* (the last face over all of it: that one alone - a narrow place nearly always) */
+            const unsigned int v = *(volatile unsigned int *)(MB_SP + f * (PM_LINES * 4) + y * 4);
+            if ((short)(v >> 16) <= x && (short)v >= x1)
+                break;
+        }
+        if (f >= 0) {
+            const unsigned int off = (unsigned int)(PM_STRIDE * y + x);
+            pm_t_span(off, x1 - x + 1, t + off, wf[f]);
+            continue;
+        }
+        for (f = 0; f < nf; ++f) {
+            const unsigned int v = *(volatile unsigned int *)(MB_SP + f * (PM_LINES * 4) + y * 4);
+            int a = (short)(v >> 16), b = (short)v;
+            if (a < x)
+                a = x;
+            if (b > x1)
+                b = x1;
+            if (a <= b) {
+                const unsigned int off = (unsigned int)(PM_STRIDE * y + a);
+                pm_t_span(off, b - a + 1, t + off, wf[f]);
+            }
+        }
+    }
+}
+static void menu_bg_touch(int x, int y, int w, int h) /* a place of this frame where calls are drawn again */
+{
+    volatile unsigned short *t = MB_TC;
+    const int n = t[0];
+    if (n > MB_TMAX)
+        return;
+    for (int k = 0; k < n; ++k) { /* one that it meets grows to hold both (a call's old place and its new one) */
+        const int tx = (short)t[1 + k * 4], ty = (short)t[2 + k * 4], tw = t[3 + k * 4], th = t[4 + k * 4];
+        if (tx < x + w && x < tx + tw && ty < y + h && y < ty + th) {
+            const int x0 = tx < x ? tx : x, y0 = ty < y ? ty : y;
+            const int x1 = tx + tw > x + w ? tx + tw : x + w, y1 = ty + th > y + h ? ty + th : y + h;
+            t[1 + k * 4] = (unsigned short)x0, t[2 + k * 4] = (unsigned short)y0, t[3 + k * 4] = (unsigned short)(x1 - x0), t[4 + k * 4] = (unsigned short)(y1 - y0);
+            return;
+        }
+    }
+    if (n >= MB_TMAX) {
+        t[0] = MB_TMAX + 1;
+        return;
+    }
+    t[1 + n * 4] = (unsigned short)x, t[2 + n * 4] = (unsigned short)y, t[3 + n * 4] = (unsigned short)w, t[4 + n * 4] = (unsigned short)h;
+    t[0] = (unsigned short)(n + 1);
+}
+static void menu_bg_part(volatile unsigned short *e, int x0, int y0, int x1, int y1) /* a recorded call's part in a rectangle */
+{
+    const int x = (short)e[0], y = (short)e[1];
+    if (x0 < x)
+        x0 = x;
+    if (y0 < y)
+        y0 = y;
+    if (x1 > x + (int)e[2])
+        x1 = x + (int)e[2];
+    if (y1 > y + (int)e[3])
+        y1 = y + (int)e[3];
+    if (x0 >= x1 || y0 >= y1)
+        return;
+    if (e[4] == 1)
+        pm_rect(x0, y0, x1 - x0, y1 - y0, e[5], e[6], e[7], e[8]);
+    else if ((e[7] & 0xFF) == FLIP_NONE)
+        pm_sprite(x0, y0, x1 - x0, y1 - y0, (short)e[5] + (x0 - x), (short)e[6] + (y0 - y), FLIP_NONE, e[7] >> 8, e[8]);
+    else
+        MNB->bad = 1;
+}
+static void menu_bg_back(volatile unsigned short *o, int upto) /* an old place: the picture, then the calls drawn so far */
+{
+    const int x = (short)o[0], y = (short)o[1], w = o[2], h = o[3];
+    menu_bg_restore(x, y, w, h);
+    for (int k = 0; k < upto; ++k) menu_bg_part(MB_LS + k * MB_LW, x, y, x + w, y + h);
+}
+static int menu_bg_call(int kind, int x, int y, int w, int h, int p5, int p6, int p7, int p8) __attribute__((noinline));
+static int menu_bg_call(int kind, int x, int y, int w, int h, int p5, int p6, int p7, int p8)
+/* a sprite or a rectangle, before it is drawn. 1: it is in the buffer - not drawn; 2: only where it lies on a touched place */
+{
+    MenuBg *m = MNB;
+    if (!m->on || !m->store || pmSkip)
+        return 0;
+    if (m->fast && !m->resolved)
+        menu_bg_resolve();
+    const int i = m->callN;
+    if (i >= MB_CALLS) {
+        m->unsafe = 1;
+        return 0;
+    }
+    m->callN++;
+    volatile unsigned short *e = MB_LS + i * MB_LW;
+    if (m->fast) {
+        if (i < (int)MB_HD[2]) {
+            if (e[0] == (unsigned short)x && e[1] == (unsigned short)y && e[2] == (unsigned short)w && e[3] == (unsigned short)h
+                && e[4] == (unsigned short)kind && e[5] == (unsigned short)p5 && e[6] == (unsigned short)p6 && e[7] == (unsigned short)p7
+                && e[8] == (unsigned short)p8) {
+                volatile unsigned short *t = MB_TC;
+                const int n = t[0];
+                if (n > MB_TMAX)
+                    return 0;
+                for (int k = 0; k < n; ++k) {
+                    const int tx = (short)t[1 + k * 4], ty = (short)t[2 + k * 4];
+                    if (tx < x + w && x < tx + (int)t[3 + k * 4] && ty < y + h && y < ty + (int)t[4 + k * 4])
+                        return 2; /* on a changed place: that part again */
+                }
+                return 1;
+            }
+            /* a narrow sprite that only moved up or down (the menus' dividing line: two 8 x 240 sprites scrolling, a
+               plain line but for one notch): the lines where what it shows did not change are left alone - only the
+               rest is put back and drawn (2: on the touched places) */
+            if (!kind && !e[4] && w <= 16 && e[0] == (unsigned short)x && e[2] == (unsigned short)w && e[3] == (unsigned short)h
+                && e[5] == (unsigned short)p5 && e[6] == (unsigned short)p6 && e[7] == (unsigned short)p7 && e[8] == (unsigned short)p8
+                && (p7 & 0xFF) == FLIP_NONE && x >= 0 && x + w <= SCREEN_XSIZE) {
+                const int oy = (short)e[1];
+                const GFXSurface *sf   = &gfxSurface[p7 >> 8];
+                const unsigned char *g = &PM_GFX[p5 + sf->width * p6 + sf->dataPosition];
+                int lo = oy < y ? oy : y, hi = (oy > y ? oy : y) + h, a0 = -1, last = -100;
+                const bool mask = h <= 255;
+                if (mask && (m->rowAt != g || m->rowH != h)) { /* (once a sprite: which rows differ from the one above) */
+                    for (int k = 0; k < 32; ++k) m->rowChg[k] = 0;
+                    for (int r = 1; r < h; ++r) {
+                        const unsigned char *r0 = g + r * sf->width, *r1 = r0 - sf->width;
+                        for (int k = 0; k < w; ++k)
+                            if (r0[k] != r1[k]) {
+                                m->rowChg[r >> 3] |= (unsigned char)(1 << (r & 7));
+                                break;
+                            }
+                    }
+                    m->rowAt = g, m->rowH = (unsigned char)h;
+                }
+                if (lo < 0)
+                    lo = 0;
+                if (hi > PM_LINES)
+                    hi = PM_LINES;
+                for (int yy = lo; yy <= hi; ++yy) {
+                    bool need = false;
+                    if (yy < hi) {
+                        const bool inN = yy >= y && yy < y + h, inO = yy >= oy && yy < oy + h;
+                        need = inN != inO;
+                        if (inN && inO) {
+                            if (mask) { /* the rows it shows there now and before: a differing row between them */
+                                int ra = yy - y, rb = yy - oy;
+                                if (ra > rb) {
+                                    const int t = ra;
+                                    ra = rb, rb = t;
+                                }
+                                for (int r = ra + 1; r <= rb && !need; ++r) need = (m->rowChg[r >> 3] >> (r & 7)) & 1;
+                            }
+                            else {
+                                const unsigned char *r0 = g + (yy - y) * sf->width, *r1 = g + (yy - oy) * sf->width;
+                                for (int k = 0; k < w && !need; ++k) need = r0[k] != r1[k];
+                            }
+                        }
+                    }
+                    if (need) {
+                        if (a0 < 0)
+                            a0 = yy;
+                        last = yy;
+                    }
+                    if (a0 >= 0 && (yy == hi || yy - last > 12)) { /* a run of lines ends (gaps of 12 lines kept in it) */
+                        const int hh = last + 1 - a0;
+                        menu_bg_restore(x, a0, w, hh);
+                        for (int k = 0; k < i; ++k) menu_bg_part(MB_LS + k * MB_LW, x, a0, x + w, a0 + hh);
+                        menu_bg_touch(x, a0, w, hh);
+                        a0 = -1;
+                    }
+                }
+                e[1] = (unsigned short)y;
+                return MB_TC[0] <= MB_TMAX ? 2 : 0;
+            }
+            menu_bg_back(e, i);
+            menu_bg_touch((short)e[0], (short)e[1], e[2], e[3]);
+        }
+        menu_bg_touch(x, y, w, h);
+    }
+    e[0] = (unsigned short)x, e[1] = (unsigned short)y, e[2] = (unsigned short)w, e[3] = (unsigned short)h, e[4] = (unsigned short)kind;
+    e[5] = (unsigned short)p5, e[6] = (unsigned short)p6, e[7] = (unsigned short)p7, e[8] = (unsigned short)p8;
+    return 0;
+}
+static bool menu_bg_check() __attribute__((noinline));
+static bool menu_bg_check() /* (pm_present, a drawn frame, before the swap) true: this picture is not to be shown */
+{
+    MenuBg *m = MNB;
+    if (!m->store)
+        return false;
+    volatile unsigned short *hd = MB_HD;
+    if (!m->on) {
+        hd[0] = 0;
+        return false;
+    }
+    if (m->fast && !m->resolved)
+        menu_bg_resolve();
+    if (m->fast) {
+        for (int i = m->callN; i < (int)hd[2] && i < MB_CALLS && !m->bad; ++i) /* calls that are gone */
+            menu_bg_back(MB_LS + i * MB_LW, m->callN);
+        if (m->faceN != hd[1])
+            m->bad = 1;
+    }
+    m->faces = m->faceN;
+    if (m->bad || m->unsafe) {
+        hd[0]   = 0;
+        m->cool = 8;
+        return m->bad != 0;
+    }
+    hd[0] = m->gen, hd[1] = m->faceN, hd[2] = m->callN;
+    return false;
+}
+#endif
 void scd_pm_sprite(int XPos, int YPos, int width, int height, int sprX, int sprY, int direction, int sheetID, int alpha)
 {
     pmDrew = true;
     pad_service(); /* REV R4D */
+#if defined(SCD_SDFX)
+    if (!floorHW) {
+        if (menu_bg_sprite(width, height, sprX, sprY, sheetID, alpha))
+            return;
+        const int mc = menu_bg_call(0, XPos, YPos, width, height, sprX, sprY, sheetID << 8 | direction, alpha);
+        if (mc == 1)
+            return;
+        if (mc == 2 && direction == FLIP_NONE) { /* its parts on this frame's touched places */
+            volatile unsigned short *t = MB_TC;
+            const int n = t[0];
+            for (int k = 0; k < n; ++k) {
+                int x0 = (short)t[1 + k * 4], y0 = (short)t[2 + k * 4], x1 = x0 + (int)t[3 + k * 4], y1 = y0 + (int)t[4 + k * 4];
+                if (x0 < XPos)
+                    x0 = XPos;
+                if (y0 < YPos)
+                    y0 = YPos;
+                if (x1 > XPos + width)
+                    x1 = XPos + width;
+                if (y1 > YPos + height)
+                    y1 = YPos + height;
+                if (x0 < x1 && y0 < y1)
+                    pm_sprite(x0, y0, x1 - x0, y1 - y0, sprX + (x0 - XPos), sprY + (y0 - YPos), FLIP_NONE, sheetID, alpha);
+            }
+            return;
+        }
+        if (mc == 2)
+            menu_bg_touch(XPos, YPos, width, height); /* (flipped: all of it - what lies on it again too) */
+    }
+#endif
     if (floorHW && flrTitle) { /* REV R5F: the title's planet (its sprites), mountains and water (plane B) - the Genesis's */
         if (sprX == 257 && sprY == 146 && width == 120 && height == 104) {
             ttlPY = (short)YPos;
@@ -1706,6 +2337,10 @@ void scd_pm_sprite_scaled(int direction, int XPos, int YPos, int pivotX, int piv
 {
     pmDrew = true;
     pad_service(); /* REV R4D */
+#if defined(SCD_SDFX)
+    if (!floorHW)
+        MNB->unsafe = 1; /* R14: (the menus' picture: a whole frame) */
+#endif
     pm_sprite_scaled(direction, XPos, YPos, pivotX, pivotY, scaleX, scaleY, width, height, sprX, sprY, sheetID);
 }
 void scd_pm_sprite_rotozoom(int direction, int XPos, int YPos, int pivotX, int pivotY, int sprX, int sprY, int width, int height, int rotation,
@@ -1713,6 +2348,10 @@ void scd_pm_sprite_rotozoom(int direction, int XPos, int YPos, int pivotX, int p
 {
     pmDrew = true;
     pad_service(); /* REV R4D */
+#if defined(SCD_SDFX)
+    if (!floorHW)
+        MNB->unsafe = 1; /* R14: (the menus' picture: a whole frame) */
+#endif
     pm_sprite_rotozoom(direction, XPos, YPos, pivotX, pivotY, sprX, sprY, width, height, rotation, scale, zoom, sheetID);
 }
 void scd_pm_rect(int XPos, int YPos, int width, int height, int R, int G, int B, int A)
@@ -1728,6 +2367,31 @@ void scd_pm_rect(int XPos, int YPos, int width, int height, int R, int G, int B,
            rectangles of the same colour, its fades, are drawn as they are) */
         return;
     }
+#if defined(SCD_SDFX)
+    if (!floorHW) {
+        const int mc = menu_bg_call(1, XPos, YPos, width, height, R, G, B, A);
+        if (mc == 1)
+            return;
+        if (mc == 2) { /* its parts on this frame's touched places */
+            volatile unsigned short *t = MB_TC;
+            const int n = t[0];
+            for (int k = 0; k < n; ++k) {
+                int x0 = (short)t[1 + k * 4], y0 = (short)t[2 + k * 4], x1 = x0 + (int)t[3 + k * 4], y1 = y0 + (int)t[4 + k * 4];
+                if (x0 < XPos)
+                    x0 = XPos;
+                if (y0 < YPos)
+                    y0 = YPos;
+                if (x1 > XPos + width)
+                    x1 = XPos + width;
+                if (y1 > YPos + height)
+                    y1 = YPos + height;
+                if (x0 < x1 && y0 < y1)
+                    pm_rect(x0, y0, x1 - x0, y1 - y0, R, G, B, A);
+            }
+            return;
+        }
+    }
+#endif
     pm_rect(XPos, YPos, width, height, R, G, B, A);
 }
 void scd_pm_face(void *v, unsigned int colour)
@@ -1740,6 +2404,10 @@ void scd_pm_tex_face(void *v, int sheetID)
 {
     pmDrew = true;
     pad_service(); /* REV R4D */
+#if defined(SCD_SDFX)
+    if (!floorHW)
+        MNB->unsafe = 1; /* R14: (the menus' picture: a whole frame) */
+#endif
     pm_tex_face(v, sheetID);
 }
 void scd_pm_draw3dscene(int sheetID)
@@ -2604,6 +3272,16 @@ static void pm_mirror(unsigned int at, unsigned int bytes) /* frame buffer bytes
 static void pm_begin() __attribute__((noinline));
 static void pm_begin() /* plat_stage_loaded: the scene is loaded - both frame buffers set up, the display off until it draws */
 {
+#if defined(SCD_SDFX)
+    { /* R14: the menus' picture's state */
+        MenuBg *m = MNB;
+        m->map = 0, m->on = m->seen = m->tried = m->nw = m->foreign = m->next = 0, m->sheetA = m->sheetB = 0xFF;
+        m->gen = 0, m->store = m->fast = m->bad = m->cool = m->faceN = m->callN = m->unsafe = m->faces = m->resolved = 0;
+        m->rowH = 0, m->rowAt = 0;
+        static_assert(1024 + sizeof(MbStore) <= sizeof(sprites), "R14: the menus' records in the sprite list's memory");
+        for (unsigned int k = 0; k < sizeof(MbStore); ++k) ((unsigned char *)MBS)[k] = 0;
+    }
+#endif
     STATE(0x5C90);
     splash_part(20, 32); /* the loading bar full (the scene has no act file) */
     splash_chunk(1, 1);
@@ -2660,7 +3338,19 @@ static void pm_colours() /* the frame's palette with its fade (the engine's arit
     unsigned int clr = (unsigned int)((((pmFadeB & 0xFF) >> 3) | (((pmFadeG & 0xFF) >> 2) << 5) | (((pmFadeR & 0xFF) >> 3) << 11)));
     int fr = (int)(clr >> 11), fg = (int)((clr & 0x7E0) >> 6), fb = (int)(clr & 0x1F);
     volatile unsigned short *cram = SC_CRAM;
+#if defined(SCD_SDFX)
+    const bool mnOn = !floorHW && MNB->on;
+    if (mnOn) /* R14: the menus' picture's classes, first: they are the most of the screen */
+        menu_bg_colours(pal, a, fr, fg, fb);
+#endif
     for (int i = 0; i < 256; ++i) {
+#if defined(SCD_SDFX)
+        if (mnOn && ((MNB->qm[i >> 5] >> ((i >> 2) & 7)) & 1)) {
+            i |= 3; /* (a class's four: never the plain palette's, not for a moment - late in the blank the top lines
+                       showed it: a green band for a frame) */
+            continue;
+        }
+#endif
         unsigned int c = pal[i];
         int r = (int)(c >> 11), g = (int)((c >> 6) & 31), b = (int)(c & 31);
         if (a > 0) {
@@ -2741,6 +3431,10 @@ static void pm_present()
     pm_frame_end();
     pmLogic++;
     bool flip = !pmSkip && (pmShown || pmDrew); /* nothing drawn yet: the display waits, the same buffer again */
+#if defined(SCD_SDFX)
+    if (flip && !floorHW && pmDrew && menu_bg_check())
+        flip = false; /* R14: (a picture spoilt by a sprite's old place: drawn again, whole) */
+#endif
     if (flip) {
         /* the scripts' layout changes (plat_layout_set): their values from this buffer, into the other after the swap */
         unsigned short val[LAYOUT_QUEUE];
@@ -2823,6 +3517,10 @@ static void pm_present()
         pmSkip    = false;
         pmSkipRun = 0;
     }
+#if defined(SCD_SDFX)
+    if (!floorHW)
+        menu_bg_roll(); /* R14 */
+#endif
 }
 #else
 void plat_menu_clear() {}

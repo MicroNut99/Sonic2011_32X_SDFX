@@ -297,3 +297,27 @@ colours in the wrong function (a text replace that found the forward declaration
 before the Genesis's CRAM was dumped and showed it.
 
 Still to compare against the footage: the sky's scroll when Sonic turns, stages 2-8, the fade in and out.
+
+## R14 (29 Dec 2026): the main menu - 20 to 29 pictures a second, a true blend
+
+The owner's list, 29 Dec: "4. menu animation. smoother, faster". Measured in the emulator with the console's timing: 8
+new pictures a second before, **20-29 now** (mean about 25, the longest wait 4 frames); the console video of R9 showed
+10.9. Not yet on the console.
+
+The game draws three whole screens a frame here: four turning wedges (flat faces) and Sonic's picture over them twice
+at half alpha.
+
+- **One picture instead of three** (`tools/sdfx_menu.py` -> `FLR/MENU.BIN`, 73,728 bytes; the 68000 loads it into the
+  cart, command 80 op 11): a pixel is kw x wedge + K, and the 102 pairs of the picture's colours fall into 36 classes,
+  each with four CRAM slots, one a wedge. `menu_bg_colours` mixes them from the frame's palette and fade. The dither
+  it replaces showed only one of the two Sonics.
+- **The picture stays in the buffer.** Each buffer keeps the faces' spans a line and the frame's draw calls; a frame
+  sets only the pixels that changed owner (`mb_resolve_part`, both SH2s) and draws a call again only where it changed
+  or lies on a changed place. The dividing line, two 8 x 240 sprites that scroll, only at its notch.
+- What cannot be done that way is drawn whole, and a spoilt picture is never shown (`bad`, `cool`, `unsafe`).
+- **`pm_colours` never writes the plain palette into a class's slots**: it did, and put the blend back after; when it
+  ran late the top lines showed it - a green band for one frame, 3 times in 335 frames. Contact sheets every 20 frames
+  caught it by luck; `mnav.sh` now looks at every frame for a pixel that differs from both neighbours while they agree
+  (it finds those three in the faulty build, none now).
+- Records in the frame buffer are slow to read: moving the lists and the edge scan into SDRAM gave as much as the
+  drawing changes. SDRAM is full, so they live in the Genesis sprite list's memory, unused in the picture mode.

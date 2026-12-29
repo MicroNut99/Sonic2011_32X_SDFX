@@ -908,6 +908,42 @@ static void sky_end(void)
     MARS_BANK = 0;
 }
 
+/* R14: the menus' background picture (FLR/MENU.BIN, tools/sdfx_menu.py) into the cart where the sky's file goes: the
+   SH2 reads it there (command 80 op 11). Nothing of the Genesis's is touched. */
+static char n_mnu[13] SD_DATA = "MENU.BIN";
+static int menu_load(void) SD_ATTR;
+static int menu_load(void)
+{
+    uint16_t sr;
+    uint32_t size = 0;
+    int r;
+    sky_end();
+    name_to(x_path, d_sky, n_mnu);
+    sd_park();
+    RV_ON(sr);
+    r = ed_init();
+    if (!r) {
+        ed_close();
+        r = ed_finfo(x_path, &size);
+        if (!r && (size < 0x100 || size > 0x60000UL))
+            r = 0x400;
+        if (!r) {
+            ed_cmd(0xC9); ED_DATA = 0x01; ed_str(x_path);
+            r = ed_status();
+            if (!r) {
+                r = ed_go(SKY_CART, size);
+                ed_cmd(0xCE);
+                (void)ed_status();
+            }
+        }
+        if (r)
+            ed_flush();
+    }
+    RV_OFF(sr);
+    sd_unpark();
+    return r ? 0 : 1;                   /* (no file: no fault - the SH2 draws the menus as before) */
+}
+
 static int sky_begin(uint16_t stage)
 {
     uint16_t sr, i, k, b;
@@ -1032,6 +1068,8 @@ static void c_floor(void)
         COMM8L = (sd_sky && hi >= 1 && hi <= 47) ? sky_pidx[hi] : 0;
     else if (op == 7)
         sky_end();
+    else if (op == 11)
+        COMM12 = (uint16_t)menu_load();
     else
         COMM12 = 0;                     /* 1-4: the chip's floor - there is none */
 }

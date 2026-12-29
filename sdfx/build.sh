@@ -84,6 +84,7 @@ print("    FLR/: the 8 special stages' skies")
 PY
 python3 tools/sdfx_title.py "$DATA" "$CARD/FLR/TTLC.BIN"
 python3 tools/sdfx_title.py --sky9 "$DATA" "$GD/FLOOR9.BIN" "$CARD/FLR/SKY9.BIN"
+python3 tools/sdfx_menu.py "$DATA" "$CARD/FLR/MENU.BIN"
 [ -f "$CARD/SONICCD.SAV" ] || python3 tools/sdfx_rom.py --sav "$CARD/SONICCD.SAV"
 if skip music && [ -f "$CARD/MUS/MUS02.BIN" ]; then python3 tools/sdfx_audio.py "$DATA" "$GD" "$CARD" --no-music
 else python3 tools/sdfx_audio.py "$DATA" "$GD" "$CARD"; fi
