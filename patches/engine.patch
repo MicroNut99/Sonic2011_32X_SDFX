@@ -1051,7 +1051,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  AddTextMenuEntry(&gameMenu[0], " ");
 diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Drawing.cpp engine/Drawing.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Drawing.cpp	2026-10-16 05:37:05.000000000 -0700
-+++ engine/Drawing.cpp	2026-12-28 21:18:21.931305530 -0800
++++ engine/Drawing.cpp	2026-12-29 00:32:55.490164572 -0800
 @@ -15,9 +15,15 @@
  // it rather than remove it outright.
  #define DONT_USE_VIEW_ANGLE (1)
@@ -2438,7 +2438,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  extern int OBJECT_BORDER_X2;
 diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Palette.cpp engine/Palette.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Palette.cpp	2026-10-16 05:37:05.000000000 -0700
-+++ engine/Palette.cpp	2026-12-27 17:08:30.837024687 -0800
++++ engine/Palette.cpp	2026-12-29 03:25:37.511919920 -0800
 @@ -25,7 +25,7 @@
  
  int texPaletteNum = 0;
@@ -2450,7 +2450,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  {
 diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Palette.hpp engine/Palette.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Palette.hpp	2026-10-16 05:37:05.000000000 -0700
-+++ engine/Palette.hpp	2026-12-27 17:08:30.837117762 -0800
++++ engine/Palette.hpp	2026-12-29 03:44:38.003388847 -0800
 @@ -40,7 +40,7 @@
  
  extern int texPaletteNum;
@@ -3678,7 +3678,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  void Draw3DScene(int spriteSheetID);
 diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Script.cpp engine/Script.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Script.cpp	2026-10-16 05:37:05.000000000 -0700
-+++ engine/Script.cpp	2026-12-27 17:08:30.838997109 -0800
++++ engine/Script.cpp	2026-12-29 12:02:07.049547884 -0800
 @@ -6,8 +6,15 @@
  ScriptFunction scriptFunctionList[FUNCTION_COUNT];
  int scriptFunctionCount = 0;
@@ -3710,16 +3710,16 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
  struct FunctionInfo {
 -    FunctionInfo()
+-    {
+-        StrCopy(name, "");
+-        opcodeSize = 0;
+-    }
+-    FunctionInfo(const char *functionName, int opSize)
 +    // PORT32X S5r: constexpr constructors - the const table below is then built by the compiler
 +    // (read-only data, in the cart on the SH2) instead of being copied into RAM at start-up
 +    constexpr FunctionInfo() : name(), opcodeSize(0) {}
 +    constexpr FunctionInfo(const char *functionName, int opSize) : name(), opcodeSize(opSize)
      {
--        StrCopy(name, "");
--        opcodeSize = 0;
--    }
--    FunctionInfo(const char *functionName, int opSize)
--    {
 -        StrCopy(name, functionName);
 -        opcodeSize = opSize;
 +        for (int i = 0; i < 0x1F && functionName[i]; ++i) name[i] = functionName[i];
@@ -4021,7 +4021,21 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                      ++scriptFrameCount;
                  }
                  break;
-@@ -3440,6 +3600,9 @@
+@@ -3341,6 +3501,13 @@
+                 break;
+             case FUNC_DRAWSPRITEFX:
+                 opcodeSize  = 0;
++#if defined(SCD_SDFX) // R15: the time warp's noise is on the Genesis's plane (plat_mars.cpp warp_frame); of its 90
++                      // tiles only the first is drawn (it tells warp_frame the scene is on) - the look-ups of the
++                      // other 89, thrown away there, were a third of the frame: the scene ran at 82 % on the console
++                if (scriptEng.operands[1] == FX_FLIP && objectLoop > 1 && objectEntityList[objectLoop].type == 28
++                    && objectEntityList[0].type == 28)
++                    break;
++#endif
+                 spriteFrame = &scriptFrames[scriptInfo->frameListOffset + scriptEng.operands[0]];
+                 switch (scriptEng.operands[1]) {
+                     default: break;
+@@ -3440,6 +3607,9 @@
              case FUNC_DRAWSPRITESCREENFX:
                  opcodeSize  = 0;
                  spriteFrame = &scriptFrames[scriptInfo->frameListOffset + scriptEng.operands[0]];
@@ -4031,7 +4045,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  switch (scriptEng.operands[1]) {
                      default: break;
                      case FX_SCALE:
-@@ -3563,6 +3726,7 @@
+@@ -3563,6 +3733,7 @@
                  opcodeSize            = 0;
                  Entity *newEnt        = &objectEntityList[scriptEng.operands[0]];
                  newEnt->type          = scriptEng.operands[1];
@@ -4039,7 +4053,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  newEnt->propertyValue = scriptEng.operands[2];
                  newEnt->XPos          = scriptEng.operands[3];
                  newEnt->YPos          = scriptEng.operands[4];
-@@ -3633,6 +3797,7 @@
+@@ -3633,6 +3804,7 @@
                      scriptEng.arrayPosition[2] = TEMPENTITY_START;
                  Entity *temp         = &objectEntityList[scriptEng.arrayPosition[2]];
                  temp->type           = scriptEng.operands[0];
@@ -4047,7 +4061,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  temp->propertyValue  = scriptEng.operands[1];
                  temp->XPos           = scriptEng.operands[2];
                  temp->YPos           = scriptEng.operands[3];
-@@ -3769,12 +3934,22 @@
+@@ -3769,12 +3941,22 @@
                  StopSfx(globalSFXCount + scriptEng.operands[0]);
                  break;
              case FUNC_NOT: scriptEng.operands[0] = ~scriptEng.operands[0]; break;
@@ -4074,7 +4088,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
              case FUNC_SETIDENTITYMATRIX:
                  opcodeSize = 0;
                  switch (scriptEng.operands[0]) {
-@@ -3897,9 +4072,24 @@
+@@ -3897,9 +4079,24 @@
                  }
                  break;
              case FUNC_GETTILELAYERENTRY:
@@ -4099,7 +4113,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  stageLayouts[scriptEng.operands[1]].tiles[scriptEng.operands[2] + 0x100 * scriptEng.operands[3]] = scriptEng.operands[0];
                  break;
              case FUNC_GETBIT: scriptEng.operands[0] = (scriptEng.operands[1] & (1 << scriptEng.operands[2])) >> scriptEng.operands[2]; break;
-@@ -3923,18 +4113,39 @@
+@@ -3923,18 +4120,39 @@
                  break;
              case FUNC_ADDDRAWLISTENTITYREF: {
                  opcodeSize                                                                                           = 0;
@@ -4141,7 +4155,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  scriptEng.operands[6] += ((scriptEng.operands[1] & 0x7F) >> 4) + 8 * ((scriptEng.operands[2] & 0x7F) >> 4);
                  int index = tiles128x128.tileIndex[scriptEng.operands[6]];
                  switch (scriptEng.operands[3]) {
-@@ -3956,9 +4167,17 @@
+@@ -3956,9 +4174,17 @@
                  Copy16x16Tile(scriptEng.operands[0], scriptEng.operands[1]);
                  break;
              case FUNC_SET16X16TILEINFO: {
@@ -4160,7 +4174,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  scriptEng.operands[6] += ((scriptEng.operands[1] & 0x7F) >> 4) + 8 * ((scriptEng.operands[2] & 0x7F) >> 4);
                  switch (scriptEng.operands[3]) {
                      case TILEINFO_INDEX:
-@@ -4021,7 +4240,14 @@
+@@ -4021,7 +4247,14 @@
                  TextMenu *menu = &gameMenu[scriptEng.operands[1]];
                  switch (scriptEng.operands[2]) {
                      case TEXTINFO_TEXTDATA:
@@ -4175,7 +4189,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                          break;
                      case TEXTINFO_TEXTSIZE: scriptEng.operands[0] = menu->entrySize[scriptEng.operands[3]]; break;
                      case TEXTINFO_ROWCOUNT: scriptEng.operands[0] = menu->rowCount; break;
-@@ -4115,6 +4341,7 @@
+@@ -4115,6 +4348,7 @@
                      case VAR_OBJECTENTITYNO: break;
                      case VAR_OBJECTTYPE: {
                          objectEntityList[arrayVal].type = scriptEng.operands[i];
@@ -4183,7 +4197,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                          break;
                      }
                      case VAR_OBJECTPROPERTYVALUE: {
-@@ -4608,7 +4835,16 @@
+@@ -4608,7 +4842,16 @@
                      case VAR_MENU1SELECTION: gameMenu[0].selection1 = scriptEng.operands[i]; break;
                      case VAR_MENU2SELECTION: gameMenu[1].selection1 = scriptEng.operands[i]; break;
                      case VAR_TILELAYERXSIZE: stageLayouts[arrayVal].xsize = scriptEng.operands[i]; break;
@@ -4201,7 +4215,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                      case VAR_TILELAYERTYPE: stageLayouts[arrayVal].type = scriptEng.operands[i]; break;
                      case VAR_TILELAYERANGLE:
                          stageLayouts[arrayVal].angle = scriptEng.operands[i];
-@@ -4636,6 +4872,54 @@
+@@ -4636,6 +4879,54 @@
                      case VAR_VPARALLAXPARALLAXFACTOR: vParallax.parallaxFactor[arrayVal] = scriptEng.operands[i]; break;
                      case VAR_VPARALLAXSCROLLSPEED: vParallax.scrollSpeed[arrayVal] = scriptEng.operands[i]; break;
                      case VAR_VPARALLAXSCROLLPOS: vParallax.scrollPos[arrayVal] = scriptEng.operands[i]; break;
@@ -4256,7 +4270,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                      case VAR_3DSCENENOVERTICES: vertexCount = scriptEng.operands[i]; break;
                      case VAR_3DSCENENOFACES: faceCount = scriptEng.operands[i]; break;
                      case VAR_VERTEXBUFFERX: vertexBuffer[arrayVal].x = scriptEng.operands[i]; break;
-@@ -4649,12 +4933,35 @@
+@@ -4649,12 +4940,35 @@
                      case VAR_FACEBUFFERD: faceBuffer[arrayVal].d = scriptEng.operands[i]; break;
                      case VAR_FACEBUFFERFLAG: faceBuffer[arrayVal].flags = scriptEng.operands[i]; break;
                      case VAR_FACEBUFFERCOLOR: faceBuffer[arrayVal].colour = scriptEng.operands[i]; break;
@@ -4293,7 +4307,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                      case VAR_ENGINELANGUAGE: Engine.language = scriptEng.operands[i]; break;
                      case VAR_OBJECTSPRITESHEET: {
                          objectScriptList[objectEntityList[arrayVal].type].spriteSheetID = scriptEng.operands[i];
-@@ -4704,3 +5011,165 @@
+@@ -4704,3 +5018,165 @@
          }
      }
  }

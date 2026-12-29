@@ -30,7 +30,7 @@ if skip audio && [ -f engine/SFXBank.inc ] && [ -f engine/CDTracks.inc ]; then e
     SDFX_US=1 python3 tools/build_audio.py "$DATA" "$GD" > "$OUT/log/audio.log" 2>&1 || { tail -5 "$OUT/log/audio.log"; exit 1; }
     tail -1 "$OUT/log/audio.log"
 fi
-sh tools/build_native.sh "$DATA" > "$OUT/log/native.log" 2>&1 || { tail -5 "$OUT/log/native.log"; exit 1; }
+SCD_AOT_DEFS=-DSCD_SDFX=1 sh tools/build_native.sh "$DATA" > "$OUT/log/native.log" 2>&1 || { tail -5 "$OUT/log/native.log"; exit 1; }
 python3 tools/sdfx_warp.py "$DATA" engine/WarpCells.inc
 
 echo "== 3. the engine for the cartridge (cd32x: make ENGINE=1 SDFX=1)"

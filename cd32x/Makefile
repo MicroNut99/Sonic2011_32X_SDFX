@@ -214,7 +214,7 @@ ENGOBJS  = $(if $(CART_ED),$(B)/eng/m1_boot.o,) $(patsubst ../engine/%.cpp,$(B)/
 $(B)/eng/md_planes.o: ../md/md_planes.c ../md/md_planes.h | $(B)/eng
 	$(SH)gcc -std=c99 -m2 -mb -O2 -ffunction-sections -fdata-sections -c $< -o $@
 $(B)/eng/sgb.o: ../md/sgb.c ../md/sgb.h ../md/md_planes.h | $(B)/eng
-	$(SH)gcc -std=c99 -m2 -mb -O2 -ffunction-sections -fdata-sections -c $< -o $@
+	$(SH)gcc -std=c99 -m2 -mb -O2 $(if $(SDFX),-DSCD_SDFX=1,) -ffunction-sections -fdata-sections -c $< -o $@
 $(B)/eng/cart_verify.o: ../md/cart_verify.c ../md/cart_verify.h | $(B)/eng
 	$(SH)gcc -std=c99 -m2 -mb -O2 -ffunction-sections -fdata-sections -c $< -o $@
 $(B)/eng:

@@ -23,6 +23,13 @@ uint16_t sgb_fade565(uint16_t c, int r, int g, int b, int a)
         return c;
     if (a > 255)
         a = 255;
+#ifdef SCD_SDFX
+    /* R15: the time warp's white (208, 255, 224): 224 is just over the edge of the Genesis's highest blue, and the white
+       turned blue at the end of its fade - for 175 frames, where the 2011 game's stays green. Its level 6 (206) is
+       nearer than 7 (255) */
+    if (r == 208 && g == 255 && b == 224)
+        b = 216;
+#endif
     k  = 255 - a;
     r5 = (r5 * k + (r >> 3) * a) / 255;
     g6 = (g6 * k + (g >> 2) * a) / 255;

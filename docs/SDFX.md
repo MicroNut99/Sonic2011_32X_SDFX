@@ -321,3 +321,26 @@ at half alpha.
   (it finds those three in the faulty build, none now).
 - Records in the frame buffer are slow to read: moving the lists and the edge scan into SDRAM gave as much as the
   drawing changes. SDRAM is full, so they live in the Genesis sprite list's memory, unused in the picture mode.
+
+## R15 (29 Dec 2026): the time warp's colours and pattern
+
+The owner's list, 29 Dec: "2. time-warp. clean color and pattern transitions". Read off every frame of the 2011 footage,
+the console's R9 (one warp) and R13 (two): **R13 on the console** - the static scene 261 frames (2011: 213; R9: 6.7 s),
+49 new pictures a second of it (60), the white after it 171 and 175 (172), about 175 frames of white with a blue tint
+(0), one torn frame a warp (0).
+
+- **The blue white**: the script fades to (208, 255, 224); 224 is just over the edge of the Genesis's highest blue, so
+  the last step of the fade turned blue. `sgb_fade565` takes 216 for it: level 6 (206), nearer than 7 (255). The
+  screen that changed colour half way down (white to static, load to level) was the same fault.
+- **The torn frame**: the noise's palette line was picked while the scene was empty; Warp Sonic came 24 frames later,
+  needed that line, and the plane was written again in another - 1,280 words, more than a blank - under the new
+  colours. The line is now one that neither Warp Sonic's nor his stars' frames use (looked up in the act's pack).
+- **The speed**: the 90 noise tiles were still looked up and queued as sprites, then thrown away. Only the first is
+  drawn now (`engine/Script.cpp`, DrawSpriteFX). The scripts' extraction did not know SCD_SDFX: the first build had the
+  change preprocessed away - `SCD_AOT_DEFS` in `tools/build_native.sh`. Look at the generated code, not the source.
+
+Emulator, R14 -> R15: the static 255 -> 218 frames, 51 -> 58 new pictures a second, blue frames 163 -> 0, torn 1 -> 0.
+
+**R13 on the console, the rest** (videos of 29 Dec 11:42, 11:48, 11:50): the title 30 new pictures a second, steady
+(two gaps of 3 frames in 16 s, all others 2; the emulator had said 38); special stage 1's sky, 24 s, no flash of the
+other colour.

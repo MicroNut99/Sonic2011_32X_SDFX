@@ -12,7 +12,7 @@ CXX=$ROOT/sh-elf/bin/sh-elf-g++
 [ -x "$CXX" ] || { echo "no $CXX"; exit 1; }
 rm -f engine/ScriptNative.inc
 # the interpreter as the SH2 build compiles it (the same flags as cd32x/Makefile's ENGFLAGS)
-$CXX -E -P -std=c++17 -DSONICCD32X -DSCD32X_SH2 -DSCD_PLANES=1 -DSCD_AOT_EXTRACT -m2 -mb -Icd32x/kobo/sh2 \
+$CXX -E -P -std=c++17 -DSONICCD32X -DSCD32X_SH2 -DSCD_PLANES=1 -DSCD_AOT_EXTRACT $SCD_AOT_DEFS -m2 -mb -Icd32x/kobo/sh2 \
     engine/Script.cpp -o engine/Script_aot.ii
 # R1V: the subs that run every frame - their code into SDRAM on the console (sh2emu -profile: "scripts per engine
 # frame by object type and event" and the cart code stall ranking); names as the game names its object types

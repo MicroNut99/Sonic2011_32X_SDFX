@@ -442,7 +442,7 @@ extern unsigned char scdLoadRGB[3];
 static unsigned short load_colour() __attribute__((noinline));
 static unsigned short load_colour()
 {
-    return sgb_md_color((uint16_t)((scdLoadRGB[0] >> 3) << 11 | (scdLoadRGB[1] >> 2) << 5 | scdLoadRGB[2] >> 3));
+    return sgb_md_color(sgb_fade565(0, scdLoadRGB[0], scdLoadRGB[1], scdLoadRGB[2], 255)); /* (R15: with its tint) */
 }
 #else
 #define load_colour() 0
@@ -1007,31 +1007,50 @@ static bool warp_frame()
     const unsigned short *slots = (const unsigned short *)(f + *(const unsigned int *)(f + 16));
     const uint8_t *pk           = sprites.pack;
     const uint8_t *sets         = pk + mds_rd32(pk + 20);
-    short set[14];
-    for (int k = 0; k < 14; ++k) {
-        int fr = mds_find(&sprites, os->spriteSheetID, sf[k].sprX, sf[k].sprY, 32, 32); /* (a script's frames: its object's sheet) */
-        set[k] = (short)(fr < 0 ? -1 : mds_rd16(pk + mds_rd32(pk + 12) + 24 * fr + 10));
+    /* the noise's own sprite draw out of the list (R15: one tile's only - engine/Script.cpp DrawSpriteFX); the palette
+       lines the others use. The tile's frame went on by one after it was drawn */
+    short set[2];
+    for (int k = 0; k < 2; ++k) {
+        const int f0 = (objectEntityList[1].frame + 28 - k) % 28 >> 1;
+        const int fr = mds_find(&sprites, os->spriteSheetID, sf[f0].sprX, sf[f0].sprY, 32, 32); /* (a script's frames: its object's sheet) */
+        set[k]       = (short)(fr < 0 ? -1 : mds_rd16(pk + mds_rd32(pk + 12) + 24 * fr + 10));
     }
-    int n = 0, lines = 0; /* the noise's own sprite draws out of the list; the palette lines the others use */
+    int n = 0, lines = 0;
     for (int i = 0; i < sprites.ndraw; ++i) {
-        bool noise = false;
-        for (int k = 0; k < 14; ++k)
-            if (sprites.draw[i].set == (uint16_t)set[k])
-                noise = true;
-        if (!noise) {
-            lines |= 1 << (sets[12 * sprites.draw[i].set + 9] & 3);
-            sprites.draw[n++] = sprites.draw[i];
-        }
+        if (sprites.draw[i].set == (uint16_t)set[0] || sprites.draw[i].set == (uint16_t)set[1])
+            continue;
+        lines |= 1 << (sets[12 * sprites.draw[i].set + 9] & 3);
+        sprites.draw[n++] = sprites.draw[i];
     }
     sprites.ndraw = n;
     /* the plane's palette line: one no sprite of the frame uses. It is in the plane's name words, which are written
        once - kept in sgbBLayer (WARP_UP - 1 - line), and the plane written again if a sprite comes to need that line */
     int line = sgbBLayer < WARP_UP && sgbBLayer >= WARP_UP - 4 ? WARP_UP - 1 - sgbBLayer : -1;
     const bool named = line >= 0 && !(lines >> line & 1);
-    if (!named)
+    if (!named) {
+        /* R15: nor any that Warp Sonic and his stars will use. They come 24 frames in: the line picked while the scene
+           was empty was then theirs, and the plane was written again in another line - 1,280 words, more than a blank
+           holds - under the new colours: half a picture of yellow and red blocks, on the console and here alike */
+        int later = 0;
+        for (int t = WARP_TYPE - 1; t <= WARP_TYPE + 1; t += 2) { /* 27 Warp Star, 29 Warp Sonic */
+            const ObjectScript *ws = &objectScriptList[t];
+            for (int k = 0; k < ws->frameCount; ++k) {
+                const SpriteFrame *q = &scriptFrames[ws->frameListOffset + k];
+                const int fr         = mds_find(&sprites, ws->spriteSheetID, q->sprX, q->sprY, q->width, q->height);
+                if (fr >= 0)
+                    later |= 1 << (sets[12 * mds_rd16(pk + mds_rd32(pk + 12) + 24 * fr + 10) + 9] & 3);
+            }
+        }
+        line = -1;
         for (int l = 0; l < 4; ++l)
-            if (line < 0 || !(lines >> l & 1))
+            if (!((lines | later) >> l & 1))
                 line = l;
+        for (int l = 0; l < 4 && line < 0; ++l)
+            if (!(lines >> l & 1))
+                line = l;
+        if (line < 0)
+            line = 3;
+    }
     SgbOut o;
     sgb_out_begin(&o, SGB_FB_REC, SGB_REC_MAX);
     mds_record(&sprites, &o);
