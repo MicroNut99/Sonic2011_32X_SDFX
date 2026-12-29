@@ -175,3 +175,15 @@ sky's rectangle (32,000) and the core's clouds copied in (32,000). `PM_DEFER` (w
 SH2 while the first goes on with the next one clear of it - the two SH2s' sprite time came out even (41 % / 46 % from
 49 % / 35 %) and the picture still took 6 vertical blanks. What would move it: the water, the mountains and the sky on
 the Genesis planes (line scroll), where they cost the SH2s nothing.
+
+## R9 (28 Dec 2026): the Options Menu
+
+- The owner: "put space between these lines" - a blank row after each of the header's lines (OPTIONS MENU, Sonic CD
+  2011, SEGA 32X SDFX, Version); the rows below are 3 further down (`engine/Debug.cpp`, the `SCD_MENU_` numbers).
+- **The menu was black in the emulator from R6 on**, found when a picture of it was asked for: R6 made command 68's act
+  set-up start with the palette black (the act's first record brings its colours), and the menu's records carry no
+  colours - it showed the font file's own. Command 68's COMM2 bit 4 now asks for the file's colours; the menu sets it.
+  Every test run since R6 went through the menu blind (the level select reached its act), so nothing caught it:
+  **a screen is looked at after a change to what it is set up by.**
+- Open: in the emulator START GAME in the Options Menu opens STAGE SELECT's lists. The runs of R8 are timed as if it
+  did the same there; not known for the console.

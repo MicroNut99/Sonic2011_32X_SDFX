@@ -1168,7 +1168,9 @@ static bool menu_on()
         return false;
     }
     SC_COMM4 = 0;
-    if (sgb_cmd(1, SGB_CART_OFFSET) != 1) {
+    /* R9: 0x10 - the file's own colours. The menu's records carry no colours; since R6 an act file starts with the
+       palette black (the act's first record brings its colours) and the Options Menu was black text on black */
+    if (sgb_cmd(0x11, SGB_CART_OFFSET) != 1) {
         STATE(0x5C73);
         menuFailed = true;
         splash_fail(); /* REV R4B */

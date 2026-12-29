@@ -1,4 +1,4 @@
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Animation.cpp engine/Animation.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Animation.cpp engine/Animation.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Animation.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Animation.cpp	2026-12-27 17:08:30.833860191 -0800
 @@ -1,14 +1,30 @@
@@ -133,7 +133,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  void ProcessObjectAnimation(void *objScr, void *ent)
  {
      ObjectScript *objectScript = (ObjectScript *)objScr;
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Animation.hpp engine/Animation.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Animation.hpp engine/Animation.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Animation.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Animation.hpp	2026-12-27 17:08:30.833996117 -0800
 @@ -44,15 +44,31 @@
@@ -168,7 +168,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  extern int animationCount;
  extern Hitbox hitboxList[HITBOX_COUNT];
  extern int hitboxCount;
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Audio.cpp engine/Audio.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Audio.cpp engine/Audio.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Audio.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Audio.cpp	2026-12-27 17:08:30.834084810 -0800
 @@ -1,7 +1,9 @@
@@ -340,7 +340,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      LockAudioDevice();
      int sfxChannel = -1;
      for (int i = 0; i < CHANNEL_COUNT; ++i) {
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Audio.hpp engine/Audio.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Audio.hpp engine/Audio.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Audio.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Audio.hpp	2026-12-27 17:08:30.834333977 -0800
 @@ -3,9 +3,11 @@
@@ -420,7 +420,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      for (int i = stageSFXCount + globalSFXCount; i >= globalSFXCount; --i) {
          if (sfxList[i].loaded) {
              StrCopy(sfxList[i].name, "");
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Collision.cpp engine/Collision.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Collision.cpp engine/Collision.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Collision.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Collision.cpp	2026-12-27 17:08:30.834592382 -0800
 @@ -1,4 +1,5 @@
@@ -600,7 +600,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  void PlatformCollision(int left, int top, int right, int bottom)
  {
      Player *player       = &playerList[activePlayer];
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Collision.hpp engine/Collision.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Collision.hpp engine/Collision.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Collision.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Collision.hpp	2026-12-27 17:08:30.834863274 -0800
 @@ -59,7 +59,7 @@
@@ -612,16 +612,16 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
  struct DebugHitboxInfo {
      byte type;
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Debug.cpp engine/Debug.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Debug.cpp engine/Debug.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Debug.cpp	2026-10-16 05:37:05.000000000 -0700
-+++ engine/Debug.cpp	2026-12-27 21:09:41.999625997 -0800
++++ engine/Debug.cpp	2026-12-28 21:59:09.510090875 -0800
 @@ -1,4 +1,5 @@
  #include "RetroEngine.hpp"
 +#include <stdarg.h> // PORT32X: was pulled in by SDL.h
  
  int touchFlags = 0;
  
-@@ -44,6 +45,159 @@
+@@ -44,6 +45,171 @@
      }
  }
  
@@ -640,17 +640,26 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 +// switched on, the test runs, and if the pages work the game keeps each act's time periods in their own pages.
 +// REV R4G: on by itself when the game finds the 16 / 8 MB cart at power-on (cd32x/engine/plat_mars.cpp: THE PRELOAD);
 +// A turns it off (the 4 MB cart's way), A again runs the test and turns it on
++#if defined(SCD_SDFX) // (the owner, 28 Dec 2026: "put space between these lines" - a blank row after each header line: + 3)
++#define SCD_MENU_PLAYER  9
++#define SCD_MENU_START   11
++#define SCD_MENU_STAGES  13
++#define SCD_MENU_LIVES   15
++#define SCD_MENU_DEMOPAD 17
++#define SCD_MENU_DEBUG   19
++#else
 +#define SCD_MENU_PLAYER  6
 +#define SCD_MENU_START   8
 +#define SCD_MENU_STAGES  10
 +#define SCD_MENU_LIVES   12
 +#define SCD_MENU_DEMOPAD 14
 +#define SCD_MENU_DEBUG   16
++#endif
 +#if defined(SCD_SDFX) // (the owner, 27 Dec 2026: no 2ND SH2, STAGE SFX or BIG CART rows - both stay on)
 +#define SCD_MENU_SH2     100
 +#define SCD_MENU_SFX     102
-+#define SCD_MENU_WATER   18
-+#define SCD_MENU_CREDITS 20
++#define SCD_MENU_WATER   21
++#define SCD_MENU_CREDITS 23
 +#else
 +#define SCD_MENU_SH2     18 // REV R4D
 +#define SCD_MENU_SFX     20 // REV R4D
@@ -689,8 +698,11 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 +    StrCopy(version, Engine.gameWindowText);
 +    StrAdd(version, " Version");
 +#if defined(SCD_SDFX) // (the owner, 27 Dec 2026: the header's lines)
++    AddTextMenuEntry(&gameMenu[0], " "); // (the owner, 28 Dec 2026: space between the header's lines)
 +    AddTextMenuEntry(&gameMenu[0], "Sonic CD 2011");
++    AddTextMenuEntry(&gameMenu[0], " ");
 +    AddTextMenuEntry(&gameMenu[0], "SEGA 32X SDFX");
++    AddTextMenuEntry(&gameMenu[0], " ");
 +    StrCopy(version, "Version ");
 +    StrAdd(version, Engine.gameVersion);
 +    AddTextMenuEntry(&gameMenu[0], version);
@@ -781,7 +793,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  void InitDevMenu()
  {
  #if RETRO_USE_MOD_LOADER
-@@ -70,6 +224,13 @@
+@@ -70,6 +236,13 @@
      SetPaletteEntry(-1, 0xF0, 0x00, 0x00, 0x00);
      SetPaletteEntry(-1, 0xFF, 0xFF, 0xFF, 0xFF);
      stageMode = DEVMENU_MAIN;
@@ -795,7 +807,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      SetupTextMenu(&gameMenu[0], 0);
      AddTextMenuEntry(&gameMenu[0], "RETRO ENGINE DEV MENU");
      AddTextMenuEntry(&gameMenu[0], " ");
-@@ -102,6 +263,7 @@
+@@ -102,6 +275,7 @@
      gameMenu[0].selection2       = 9;
      gameMenu[1].visibleRowCount  = 0;
      gameMenu[1].visibleRowOffset = 0;
@@ -803,7 +815,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      if (renderType == RENDER_HW) {
          Engine.highResMode = false;
          render3DEnabled    = false;
-@@ -144,6 +306,9 @@
+@@ -144,6 +318,9 @@
  void ProcessStageSelect()
  {
      ClearScreen(0xF0);
@@ -813,7 +825,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      keyDown.start = false;
      keyDown.B     = false;
      keyDown.up    = false;
-@@ -208,18 +373,105 @@
+@@ -208,18 +385,105 @@
  
              if (keyPress.up)
                  gameMenu[0].selection2 -= 2;
@@ -920,7 +932,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
              if (keyPress.start || keyPress.A) {
                  if (gameMenu[0].selection2 == 9) {
                      ClearGraphicsData();
-@@ -318,14 +570,17 @@
+@@ -318,14 +582,17 @@
                  AddTextMenuEntry(&gameMenu[0], "   REGULAR");
                  AddTextMenuEntry(&gameMenu[0], " ");
                  AddTextMenuEntry(&gameMenu[0], "   SPECIAL");
@@ -940,7 +952,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  SetupTextMenu(&gameMenu[0], 0);
                  AddTextMenuEntry(&gameMenu[0], "RETRO ENGINE DEV MENU");
                  AddTextMenuEntry(&gameMenu[0], " ");
-@@ -369,11 +624,11 @@
+@@ -369,11 +636,11 @@
              if (keyPress.up)
                  gameMenu[0].selection2 -= 2;
  
@@ -954,7 +966,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
              DrawTextMenu(&gameMenu[0], SCREEN_CENTERX - 80, 72);
              bool nextMenu = false;
-@@ -421,6 +676,11 @@
+@@ -421,6 +688,11 @@
                  stageMode                    = DEVMENU_STAGESEL;
              }
              else if (keyPress.B) {
@@ -966,7 +978,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  SetupTextMenu(&gameMenu[0], 0);
                  AddTextMenuEntry(&gameMenu[0], "SELECT A PLAYER");
                  SetupTextMenu(&gameMenu[1], 0);
-@@ -437,6 +697,28 @@
+@@ -437,6 +709,28 @@
  
          case DEVMENU_STAGESEL: // Selecting Stage
          {
@@ -995,7 +1007,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
              if (keyDown.down) {
                  gameMenu[1].timer += 1;
                  if (gameMenu[1].timer > 8) {
-@@ -456,6 +738,7 @@
+@@ -456,6 +750,7 @@
                      gameMenu[1].timer = 0;
                  }
              }
@@ -1003,7 +1015,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
              if (keyPress.down) {
                  gameMenu[1].selection1++;
                  if (gameMenu[1].selection1 - gameMenu[1].visibleRowOffset >= gameMenu[1].visibleRowCount) {
-@@ -480,7 +763,12 @@
+@@ -480,7 +775,12 @@
              DrawTextMenu(&gameMenu[0], SCREEN_CENTERX - 4, 40);
              DrawTextMenu(&gameMenu[1], SCREEN_CENTERX + 100, 64);
              if (keyPress.start || keyPress.A) {
@@ -1016,7 +1028,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  stageMode         = STAGEMODE_LOAD;
                  Engine.gameMode   = ENGINE_MAINGAME;
                  stageListPosition = gameMenu[1].selection1;
-@@ -495,8 +783,7 @@
+@@ -495,8 +795,7 @@
                  AddTextMenuEntry(&gameMenu[0], "   REGULAR");
                  AddTextMenuEntry(&gameMenu[0], " ");
                  AddTextMenuEntry(&gameMenu[0], "   SPECIAL");
@@ -1026,7 +1038,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  gameMenu[0].alignment      = 0;
                  gameMenu[0].selection2     = (activeStageList << 1) + 3;
                  gameMenu[0].selection2     = gameMenu[0].selection2 == 7 ? 9 : gameMenu[0].selection2 == 9 ? 7 : gameMenu[0].selection2;
-@@ -511,6 +798,10 @@
+@@ -511,6 +810,10 @@
              DrawTextMenu(&gameMenu[0], SCREEN_CENTERX, 72);
              if (keyPress.start || keyPress.A) {
                  stageMode = DEVMENU_MAIN;
@@ -1037,9 +1049,9 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  SetupTextMenu(&gameMenu[0], 0);
                  AddTextMenuEntry(&gameMenu[0], "RETRO ENGINE DEV MENU");
                  AddTextMenuEntry(&gameMenu[0], " ");
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Drawing.cpp engine/Drawing.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Drawing.cpp engine/Drawing.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Drawing.cpp	2026-10-16 05:37:05.000000000 -0700
-+++ engine/Drawing.cpp	2026-12-28 00:38:29.950699398 -0800
++++ engine/Drawing.cpp	2026-12-28 21:18:21.931305530 -0800
 @@ -15,9 +15,15 @@
  // it rather than remove it outright.
  #define DONT_USE_VIEW_ANGLE (1)
@@ -1811,7 +1823,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      TextMenu *tMenu = (TextMenu *)menu;
      int cnt         = 0;
      if (tMenu->visibleRowCount > 0) {
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Drawing.hpp engine/Drawing.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Drawing.hpp engine/Drawing.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Drawing.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Drawing.hpp	2026-12-27 17:08:30.836196327 -0800
 @@ -12,14 +12,26 @@
@@ -1918,7 +1930,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  extern byte texBufferMode;
  
  #if !RETRO_USE_ORIGINAL_CODE
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Ini.cpp engine/Ini.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Ini.cpp engine/Ini.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Ini.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Ini.cpp	2026-12-27 17:08:30.836299990 -0800
 @@ -154,6 +154,13 @@
@@ -2005,7 +2017,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      char pathBuffer[0x80];
  
      if (addPath) {
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Input.cpp engine/Input.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Input.cpp engine/Input.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Input.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Input.cpp	2026-12-27 17:08:30.836393920 -0800
 @@ -329,6 +329,11 @@
@@ -2097,7 +2109,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  void CheckKeyDown(InputData *input, byte flags)
  {
      if (flags & 0x1)
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Math.cpp engine/Math.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Math.cpp engine/Math.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Math.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Math.cpp	2026-12-27 17:08:30.836610417 -0800
 @@ -6,20 +6,53 @@
@@ -2164,7 +2176,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
          byte *atan = (byte *)&arcTan256LookupTable[Y];
          for (int X = 0; X < 0x100; ++X) {
              float angle = atan2f(Y, X);
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Math.hpp engine/Math.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Math.hpp engine/Math.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Math.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Math.hpp	2026-12-27 17:08:30.836709634 -0800
 @@ -10,16 +10,44 @@
@@ -2212,7 +2224,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
  // Setup Angles
  void CalculateTrigAngles();
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Object.cpp engine/Object.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Object.cpp engine/Object.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Object.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Object.cpp	2026-12-27 17:08:30.836796956 -0800
 @@ -3,24 +3,44 @@
@@ -2393,7 +2405,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      }
  }
 \ No newline at end of file
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Object.hpp engine/Object.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Object.hpp engine/Object.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Object.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Object.hpp	2026-12-27 17:08:30.836930522 -0800
 @@ -48,8 +48,27 @@
@@ -2424,7 +2436,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
  extern int OBJECT_BORDER_X1;
  extern int OBJECT_BORDER_X2;
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Palette.cpp engine/Palette.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Palette.cpp engine/Palette.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Palette.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Palette.cpp	2026-12-27 17:08:30.837024687 -0800
 @@ -25,7 +25,7 @@
@@ -2436,7 +2448,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
  void LoadPalette(const char *filePath, int paletteID, int startPaletteIndex, int startIndex, int endIndex)
  {
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Palette.hpp engine/Palette.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Palette.hpp engine/Palette.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Palette.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Palette.hpp	2026-12-27 17:08:30.837117762 -0800
 @@ -40,7 +40,7 @@
@@ -2448,7 +2460,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
  #define RGB888_TO_RGB5551(r, g, b) ((((b) >> 3) << 1) | (((g) >> 3) << 6) | (((r) >> 3) << 11) | 0) // used in mobile vers
  #define RGB888_TO_RGB565(r, g, b)  ((b) >> 3) | (((g) >> 2) << 5) | (((r) >> 3) << 11) // used in pc vers
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Player.cpp engine/Player.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Player.cpp engine/Player.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Player.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Player.cpp	2026-12-27 17:08:30.837212632 -0800
 @@ -12,6 +12,8 @@
@@ -2460,7 +2472,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  void ProcessPlayerControl(Player *player)
  {
      switch (player->controlMode) {
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Reader.cpp engine/Reader.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Reader.cpp engine/Reader.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Reader.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Reader.cpp	2026-12-27 17:08:30.837346272 -0800
 @@ -1,10 +1,42 @@
@@ -2539,7 +2551,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  }
  
  size_t GetFilePosition()
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Reader.hpp engine/Reader.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Reader.hpp engine/Reader.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Reader.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Reader.hpp	2026-12-27 17:08:30.837487297 -0800
 @@ -1,6 +1,26 @@
@@ -2638,7 +2650,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      StrCopy(fileInfo->fileName, fileName);
      fileInfo->bufferPosition    = bufferPosition;
      fileInfo->readPos           = readPos - readSize;
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/RetroEngine.cpp engine/RetroEngine.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/RetroEngine.cpp engine/RetroEngine.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/RetroEngine.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/RetroEngine.cpp	2026-12-27 17:08:30.837646152 -0800
 @@ -32,6 +32,9 @@
@@ -2763,7 +2775,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                      if (activeStageList == STAGELIST_SPECIAL)
                          stageLayouts[0].type = LAYER_3DFLOOR;
                      for (int s = 0; s < globalSFXCount + stageSFXCount; ++s) {
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/RetroEngine.hpp engine/RetroEngine.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/RetroEngine.hpp engine/RetroEngine.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/RetroEngine.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/RetroEngine.hpp	2026-12-27 17:08:30.837865695 -0800
 @@ -4,6 +4,93 @@
@@ -2926,7 +2938,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  #if RETRO_USING_SDL2
  #include <SDL.h>
  #elif RETRO_USING_SDL1
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Scene.cpp engine/Scene.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Scene.cpp engine/Scene.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Scene.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Scene.cpp	2026-12-28 19:23:55.338124021 -0800
 @@ -8,7 +8,11 @@
@@ -3339,7 +3351,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  void SetPlayerScreenPosition(Player *player)
  {
      int playerXPos = player->XPos >> 16;
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Scene.hpp engine/Scene.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Scene.hpp engine/Scene.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Scene.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Scene.hpp	2026-12-27 17:08:30.838439614 -0800
 @@ -88,8 +88,16 @@
@@ -3560,7 +3572,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      if (renderType == RENDER_SW) {
          byte *destPtr = &tilesetGFXData[TILELAYER_CHUNK_W * dest];
          byte *srcPtr  = &tilesetGFXData[TILELAYER_CHUNK_W * src];
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Scene3D.cpp engine/Scene3D.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Scene3D.cpp engine/Scene3D.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Scene3D.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Scene3D.cpp	2026-12-27 17:08:30.838601441 -0800
 @@ -10,9 +10,9 @@
@@ -3619,7 +3631,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      Vertex quad[4];
      for (int i = 0; i < faceCount; ++i) {
          Face *face = &faceBuffer[drawList3D[i].faceID];
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Scene3D.hpp engine/Scene3D.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Scene3D.hpp engine/Scene3D.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Scene3D.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Scene3D.hpp	2026-12-27 17:08:30.838746282 -0800
 @@ -1,8 +1,17 @@
@@ -3664,7 +3676,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  void TransformVerticies(Matrix *matrix, int startIndex, int endIndex);
  void Sort3DDrawList();
  void Draw3DScene(int spriteSheetID);
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Script.cpp engine/Script.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Script.cpp engine/Script.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Script.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Script.cpp	2026-12-27 17:08:30.838997109 -0800
 @@ -6,8 +6,15 @@
@@ -4447,7 +4459,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 +    return true;
 +}
 +#endif
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Script.hpp engine/Script.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Script.hpp engine/Script.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Script.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Script.hpp	2026-12-27 17:08:30.839610787 -0800
 @@ -8,7 +8,11 @@
@@ -4516,7 +4528,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 +#endif
 +
  #endif // !SCRIPT_H
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Sprite.cpp engine/Sprite.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Sprite.cpp engine/Sprite.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Sprite.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Sprite.cpp	2026-12-27 17:08:30.839675964 -0800
 @@ -246,7 +246,8 @@
@@ -4563,7 +4575,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      FileInfo info;
      if (LoadFile(filePath, &info)) {
          GFXSurface *surface = &gfxSurface[sheetID];
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Text.cpp engine/Text.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Text.cpp engine/Text.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Text.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Text.cpp	2026-12-27 17:08:30.839806951 -0800
 @@ -1,77 +1,103 @@
@@ -4764,7 +4776,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
              menu->entrySize[rowID]++;
              ++i;
          }
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Text.hpp engine/Text.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Text.hpp engine/Text.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Text.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Text.hpp	2026-12-28 12:02:34.155594069 -0800
 @@ -1,8 +1,27 @@
@@ -4813,7 +4825,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
  void LoadFontFile(const char *filePath);
  void LoadTextFile(TextMenu *menu, const char *filePath, byte mapCode);
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Userdata.cpp engine/Userdata.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Userdata.cpp engine/Userdata.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Userdata.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Userdata.cpp	2026-12-27 17:08:30.840118702 -0800
 @@ -53,10 +53,30 @@
@@ -4967,7 +4979,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  }
  
  void WriteSettings()
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Userdata.hpp engine/Userdata.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Userdata.hpp engine/Userdata.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Userdata.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Userdata.hpp	2026-12-27 17:08:30.840381309 -0800
 @@ -8,15 +8,50 @@
@@ -5035,7 +5047,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
  extern char gamePath[0x100];
  extern int saveRAM[SAVEDATA_SIZE];
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Video.cpp engine/Video.cpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Video.cpp engine/Video.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Video.cpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Video.cpp	2026-12-27 17:08:30.840446401 -0800
 @@ -1,4 +1,25 @@
@@ -5069,7 +5081,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      }
  }
 +#endif // RETRO_USING_THEORA
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Video.hpp engine/Video.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Video.hpp engine/Video.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/Video.hpp	2026-10-16 05:37:05.000000000 -0700
 +++ engine/Video.hpp	2026-12-27 17:08:30.840588518 -0800
 @@ -1,7 +1,9 @@
@@ -5095,7 +5107,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
  extern byte videoSurface;
  extern int videoFilePos;
-diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/plat.hpp engine/plat.hpp
+diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/plat.hpp engine/plat.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/plat.hpp	1969-12-31 16:00:00.000000000 -0800
 +++ engine/plat.hpp	2026-12-27 21:09:41.998375694 -0800
 @@ -0,0 +1,152 @@

@@ -714,6 +714,7 @@ static void c_planes(void)
     uint16_t op = COMM2 & 0x0F, ok = 0, i;
     uint32_t fill = (uint32_t)(COMM2 >> 4) & 0x0EEEUL;  /* R7: an act's first colour (0 = black) */
     uint32_t off = COMM8L;
+    uint16_t filePal = COMM2 & 0x10;
     if (op == 1) {
         const vu8 *base = (const vu8 *)(0x900000UL + (off & 0xFFFFFUL));
         uint32_t magic, size, oCell, oZero, oCram;
@@ -749,8 +750,9 @@ static void c_planes(void)
             (void)oCram;
             VDP_CTRLL = 0xC0000000UL;                   /* R7: or the colour the last scene faded to (a time warp's
                                                            white: no cut to black around the load) */
-            for (i = 0; i < 32; i++)
-                VDP_DATAL = fill << 16 | fill;
+            for (i = 0; i < 32; i++)                    /* R9: COMM2 bit 4 - the file's own colours (the Options Menu:
+                                                           its records carry none; black on black since R6) */
+                VDP_DATAL = filePal ? *(const vu32 *)(base + oCram + 4 * i) : (fill << 16 | fill);
             SGB_LAST = 0;
             SGB_READY = 0;
             SGB_BAD = 0;
