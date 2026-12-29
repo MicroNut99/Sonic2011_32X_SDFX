@@ -324,6 +324,32 @@ static void colours_lost(const unsigned short *slots, const uint16_t *idx, int n
     wN = 0;
 }
 static MdSprites sprites; /* REV R3: the act's sprites as Genesis hardware sprites (md/md_sprites.h) */
+#if defined(SCD_SDFX)
+/* R12: THE TITLE'S EMBLEM AND SONIC'S BODY ON THE GENESIS, ITS BANNER KEPT (the owner, 29 Dec: "Title Screen. at 30fps+").
+   FLR/SKY9.BIN (tools/sdfx_title.py) has the emblem as plane A cells and names and the body as two layers of sprites,
+   and a table for this side at 0xB0 ('T3': the names' place in the file, the body's sprites and their y, where the
+   clouds are in front, the palette indices of the 64 colours). The file is in the cart at 0x380000 (the sky's place).
+   - While the game draws both emblem halves and the body where the file has them, the picture's record puts the
+     emblem's names on plane A, 3 rows a picture, then gives the body's sprites their y; the 32X goes on drawing them
+     until that is done (the same pixels, on top), then leaves them out. If the game stops, the same way back.
+   - The clouds are behind the Genesis: their four colours without the 32X's priority bit. Right of the emblem (the
+     file's x for each line) they are in front - of the planet - by four copies of the colours with the bit.
+   - The banner is the 32X's (it is in front of the body) and nothing moves over it (PRESS START's rectangle has no
+     banner pixel under it): drawn once into each frame buffer without being listed for clearing, then left alone.
+   The state is in the Genesis sprite list's memory (no act's sprites in a scene the 32X draws; SDRAM is full). */
+struct TtlGen {
+    const unsigned char *file; /* 0: no table - R11's way */
+    unsigned char seen;        /* this picture: 1, 2 the emblem's halves, 4 the body */
+    unsigned char show;        /* 0 .. ttl_steps(): how far the Genesis has them; ttl_steps(): all - the 32X leaves them out */
+    unsigned char ban;         /* the banner is in this many of the two buffers */
+    unsigned char pre;         /* the core was asked for the next picture's clouds, at preScroll (scd_sfl.h ttl_clouds) */
+    unsigned short last, preScroll;
+};
+#define TTG ((TtlGen *)(void *)sprites.draw)
+#define TTL_FILE ((const unsigned char *)0x02380000u)
+static inline const unsigned short *ttl_t3() { return (const unsigned short *)(TTG->file + 0xB0); }
+static inline int ttl_steps() { return (ttl_t3()[3] + 2) / 3 + 1; }
+#endif
 static void sgb_pause()
 {
     for (volatile int k = 0; k < 64; ++k) {
@@ -1641,6 +1667,37 @@ void scd_pm_sprite(int XPos, int YPos, int width, int height, int sprX, int sprY
                 ttlStrip[k] = (short)(XPos & 511);
             return;
         }
+#if defined(SCD_SDFX)
+        if (TTG->file && !pmSkip) { /* R12 */
+            TtlGen *t = TTG;
+            const bool on = t->show == ttl_steps();
+            if (sprX == 381 && sprY == 73 && width == 130 && height == 152 && YPos == 40 && (XPos == 30 || XPos == 160)) {
+                t->seen |= XPos == 30 ? 1 : 2;
+                if (on)
+                    return;
+            }
+            else if (sprX == 1 && sprY == 1 && width == 104 && height == 120 && XPos == 113 && YPos == 24) {
+                t->seen |= 4;
+                if (on)
+                    return;
+            }
+            else if (sprX == 1 && sprY == 122 && width == 220 && height == 80 && XPos == 50 && YPos == 135) {
+                if (on && pmDirtyOn) {
+                    if (t->ban < 2) { /* into this buffer, to stay: not listed for clearing */
+                        t->ban++;
+                        pmDirtyOn = 0;
+                        pm_sprite(XPos, YPos, width, height, sprX, sprY, direction, sheetID, alpha);
+                        pmDirtyOn = 1;
+                    }
+                    return;
+                }
+                t->ban = 0;
+            }
+            else if (on && XPos < 270 && XPos + width > 50 && YPos < 215 && YPos + height > 135 &&
+                     !(sprX == 106 && sprY == 103)) /* something else over the banner: its clearing takes banner with it */
+                t->ban = 0;
+        }
+#endif
     }
     pm_sprite(XPos, YPos, width, height, sprX, sprY, direction, sheetID, alpha);
 }
@@ -1836,6 +1893,18 @@ static void floor_hw_begin() /* (pm_begin) a special stage: the chip's floor */
         flrGen[k]  = 0;
         flrSent[k] = 0xFFFF;
     }
+#if defined(SCD_SDFX)
+    if (stage == 9) { /* R12: the file's own table, if it has one */
+        TtlGen *t = TTG;
+        t->file = 0, t->seen = t->show = t->ban = t->pre = 0, t->last = t->preScroll = 0;
+        *(volatile unsigned char *)0xFFFFFE92 = 0x11; /* purge the cache: the cart's contents changed */
+        if (*(const unsigned short *)(TTL_FILE + 0xB0) == 0x5433) {
+            t->file = TTL_FILE;
+            const unsigned char *pi = TTL_FILE + ttl_t3()[10];
+            for (int k = 0; k < 64; ++k) flrIdx[k] = pi[k] == 0xFF ? 0 : pi[k];
+        }
+    }
+#endif
     flrTitle = stage == 9;
     flrYSent = (int)0x80000000; /* (none sent yet) */
     skyStage = (short)stage, skyRA = skyRB = 0, skyVA = skyVB = 0;
@@ -1971,12 +2040,49 @@ static bool floor_hw_frame(int layerID) /* instead of pm_sky: the floor's values
    sprites' y, when it moved) and the colours that changed (CRAM 0-47). The record goes where the buffer's line table
    is (the 68000 reads it at the frame buffer's start); the line table is written again after. false: the Sub-CPU
    ended the floor, or the 68000 did not take the record - the SH2 draws it all itself */
+#if defined(SCD_SDFX)
+/* R12: the title's Genesis colours for this vertical blank's record - the frame's palette with its fade, as pm_colours
+   makes the 32X's a moment later. (R11 gave them unfaded and let the 68000 fade them: a blank late - at the flash the
+   mountains stood in full colour on white for a frame. In the record they are a blank early at most, under the 32X's
+   own white.) Colour 0, the backdrop, stays black: the border. */
+static void ttl_gen() __attribute__((noinline));
+static void ttl_gen()
+{
+    const unsigned short *pal = fullPalette[gfxLineBuffer[0]];
+    const int a = pmFadeA > 0xFF ? 0xFF : pmFadeA, ia = 0xFF - a;
+    const int fr = (pmFadeR & 0xFF) >> 3, fg = (pmFadeG & 0xFF) >> 3, fb = (pmFadeB & 0xFF) >> 3;
+    const int n  = TTG->file ? 64 : 48;
+    for (int k = 1; k < n; ++k) {
+        if (!(k & 15))
+            continue;
+        const unsigned int c = pal[flrIdx[k]];
+        int r = (int)(c >> 11), g = (int)((c >> 6) & 31), b = (int)(c & 31);
+        if (a > 0) {
+            r = (ia * r >> 8) + (a * fr >> 8);
+            g = (ia * g >> 8) + (a * fg >> 8);
+            b = (ia * b >> 8) + (a * fb >> 8);
+        }
+        flrGen[k] = (unsigned short)((b >> 2) << 9 | (g >> 2) << 5 | (r >> 2) << 1);
+    }
+}
+#endif
 static bool title_hw_frame(int v32)
 {
 #if defined(SCD_SDFX) /* (R11: no chip to ask - the record alone) */
-    (void)v32;
+    const bool only = (v32 & 0x10000) != 0; /* a frame of logic alone: the colours and the water, nothing of the picture's */
+    ttl_gen();
     volatile unsigned short *w = SC_FB;
     int n = 2, g = 0;
+    bool more = false;
+    for (int k = 1; k < 64; ++k) /* R12: the colours, all 63 in a row when one changed: the record's first group
+                                    (hw_md.s sgb_vblank: an odd address is CRAM's) */
+        if (flrGen[k] != flrSent[k]) {
+            w[n++] = 2 * 1 + 1;
+            w[n++] = 63;
+            for (int j = 1; j < 64; ++j) w[n++] = flrGen[j];
+            g++;
+            break;
+        }
     if (ttlPY != ttlPYSent)
 #else
     comm_idle();
@@ -2004,6 +2110,50 @@ static bool title_hw_frame(int v32)
             w[n++] = (unsigned short)(128 + ttlPY + 32 * (i & 3));
             g++;
         }
+#if defined(SCD_SDFX)
+    if (TTG->file && !only) { /* R12: the emblem's names and the body's sprites, a step a picture (the record: under 256 words) */
+        TtlGen *t                 = TTG;
+        const unsigned short *T3  = ttl_t3();
+        const int cols = T3[2], rows = T3[3], steps = ttl_steps();
+        const bool all = (t->seen & 7) == 7;
+        t->seen        = 0;
+        int step = -1;
+        bool put = all;
+        if (all && t->show < steps) {
+            /* under the flash's white every step goes at once, a blank each: nobody sees them, and the pictures that
+               come out of the white are the fast ones (a step a picture: eight slow pictures there). They go after the
+               32X's own picture has turned white (pm_present, v32 bit 17): before it the emblem stood white on the
+               last picture for a frame. */
+            const bool white = pmFadeA >= 0xF0;
+            if (white && !(v32 & 0x20000))
+                more = true;
+            else {
+                step = t->show++;
+                more = white && t->show < steps;
+            }
+        }
+        else if (!all && t->show > 0)
+            step = --t->show, t->ban = 0;
+        if (step >= 0 && step < steps - 1) {
+            const unsigned short *nm = (const unsigned short *)(t->file + T3[1]);
+            for (int r = 3 * step; r < rows && r < 3 * step + 3; ++r) {
+                w[n++] = (unsigned short)(0xC000 + (T3[5] + r) * 128 + T3[4] * 2);
+                w[n++] = (unsigned short)cols;
+                for (int c = 0; c < cols; ++c) w[n++] = put ? nm[r * cols + c] : 0;
+                g++;
+            }
+        }
+        else if (step == steps - 1) {
+            const unsigned short *ys = (const unsigned short *)(t->file + T3[8]);
+            for (int j = 0; j < T3[7]; ++j) {
+                w[n++] = (unsigned short)(0xF800 + 8 * (T3[6] + j));
+                w[n++] = 1;
+                w[n++] = put ? ys[j] : 0;
+                g++;
+            }
+        }
+    }
+#endif
     w[1]   = (unsigned short)g;
     w[n++] = 0; /* v-scroll A, B */
     w[n++] = 0;
@@ -2018,7 +2168,7 @@ static bool title_hw_frame(int v32)
         w[n++] = (unsigned short)ttlStrip[k];
     }
     int at = n++, c = 0;
-#if defined(SCD_SDFX) /* (R11: the colours are not the record's - pm_colours) */
+#if defined(SCD_SDFX) /* (R12: the colours went as the record's first group) */
     for (int k = 0; k < 0; ++k)
 #else
     for (int k = 0; k < 48; ++k)
@@ -2047,8 +2197,12 @@ static bool title_hw_frame(int v32)
         floor_hw_end();
         return false;
     }
-    for (int k = 0; k < 48; ++k) flrSent[k] = flrGen[k];
+    for (int k = 0; k < 64; ++k) flrSent[k] = flrGen[k];
     ttlPYSent = ttlPY;
+#if defined(SCD_SDFX)
+    if (more)
+        TTG->seen = 0x80;
+#endif
     return true;
 }
 /* REV R5G: the special stage's picture's record to the 68000 (as the title's, title_hw_frame): planes A and B's v-scroll
@@ -2474,6 +2628,21 @@ static void pm_colours() /* the frame's palette with its fade (the engine's arit
             b = (ia * b >> 8) + (a * fb >> 8);
         }
         unsigned short w = (unsigned short)(0x8000 | b << 10 | g << 5 | r); /* bit 15: in front of the Genesis */
+#if defined(SCD_SDFX)
+        if (floorHW && flrTitle && TTG->file) { /* R12: the core's clouds (TTLC.BIN: colour | 0x40) behind the Genesis */
+            if (i == 136 || i == 139 || i == 140 || i == 151) /* (the colour itself stays in front: the flash's white
+                                                                  rectangle is colour 151) */
+                cram[i | 0x40] = (unsigned short)(w & 0x7FFF);
+            if (i == 200 || i == 203 || i == 204 || i == 215)
+                continue;
+        }
+        else if (ssxTitle) { /* (without the table: the core's clouds in front, as R11) */
+            if (i == 136 || i == 139 || i == 140 || i == 151)
+                cram[i | 0x40] = w;
+            if (i == 200 || i == 203 || i == 204 || i == 215)
+                continue;
+        }
+#endif
         if (i || !floorHW) /* (REV R5F: colour 0 below, once - a passing wrong value showed on the top lines) */
             cram[i] = w == 0x8000 ? 0x8400 : w; /* (as the loading picture: never 0x8000) */
         if (pmBehindOn && PM_RM[i] != i) /* REV R5H: its behind colour (the slot is lower: written already) */
@@ -2484,8 +2653,12 @@ static void pm_colours() /* the frame's palette with its fade (the engine's arit
             cram[0] = 0x0000;
         /* REV R5D: the floor's lines' palette (the title: line 0's) */
         const unsigned short *fpal = flrTitle ? pal : fullPalette[gfxLineBuffer[(SCREEN_YSIZE / 2) + 12]];
+#if defined(SCD_SDFX)
+        const int n = flrTitle && !TTG->file ? 48 : 64; /* (R12: the table's lines 0 and 3 too) */
+#else
         const int n = flrTitle ? 48 : 64; /* (REV R5G: CRAM 0-63 - the sky's lines 0-2 from line 0's palette, the floor's
                                              line 3 from its own lines') */
+#endif
         for (int k = 0; k < n; ++k) {
             unsigned int c;
             if (!(k & 15)) { /* (the title: CRAM 0 the sky - its rectangle's colour; 16, 32 unused) */
@@ -2498,20 +2671,6 @@ static void pm_colours() /* the frame's palette with its fade (the engine's arit
             else
                 c = (flrTitle || k >= 48 ? fpal : pal)[flrIdx[k]];
             int r = (int)(c >> 11), g = (int)((c >> 6) & 31), b = (int)(c & 31);
-#if defined(SCD_SDFX)
-            if (flrTitle && k) { /* R11: the title's Genesis colours go unfaded, once each (command 80 op 10); the 68000
-                                    fades them itself at every vertical blank, from the byte below (sonic_sd.c ttl_step) */
-                const unsigned short base = (unsigned short)(b << 10 | g << 5 | r);
-                if (base != flrGen[k]) {
-                    flrGen[k] = base;
-                    comm_idle();
-                    SC_COMM2    = (unsigned short)(k << 8 | 10);
-                    SC_COMM8_32 = base;
-                    sd_cmd(80);
-                }
-                continue;
-            }
-#endif
             if (a > 0) {
                 r = (ia * r >> 8) + (a * fr >> 8);
                 g = (ia * (int)((c & 0x7E0) >> 6) >> 8) + (a * fg >> 8);
@@ -2522,14 +2681,10 @@ static void pm_colours() /* the frame's palette with its fade (the engine's arit
                 cram[0] = (unsigned short)(b << 10 | g << 5 | r);
 #if defined(SCD_SDFX)
             if (flrTitle)
-                continue; /* (R11: the Genesis's backdrop stays black - the border) */
+                break; /* (R12: the title's Genesis colours are made for its record - ttl_gen; its backdrop stays black) */
 #endif
             flrGen[k] = (unsigned short)((b >> 2) << 9 | (g >> 2) << 5 | (r >> 2) << 1);
         }
-#if defined(SCD_SDFX)
-        if (flrTitle) /* R11: the fade for the 68000 - the master's byte of COMM14: 0x40 | white << 5 | amount (0-31) */
-            *(volatile unsigned char *)0x2000402E = (unsigned char)(0x40 | (fr + fg + fb > 46 ? 0x20 : 0) | (a >> 3));
-#endif
     }
 }
 static void pm_present() __attribute__((noinline)); /* cart code: plat_present (SDRAM) calls it */
@@ -2563,6 +2718,14 @@ static void pm_present()
             sky_hw_record(); /* REV R5G: the special stage's sky's scroll and the colours, for this vertical blank */
         flip_wait(); /* the frame is shown from this vertical blank */
         pm_colours();
+#if defined(SCD_SDFX)
+        if (floorHW && flrTitle && TTG->file)
+            while (TTG->seen & 0x80) { /* R12: the emblem and Sonic's body to the Genesis, under the white */
+                TTG->seen = 7;
+                if (!title_hw_frame(ttlV32 | 0x20000))
+                    break;
+            }
+#endif
         if (floorHW) { /* REV R5H: the next picture cleared at its first draw, where this buffer's last one drew */
             if (pmFullClears || !pmDirtyOn) { /* (the first picture of this buffer, or no record: all of it now, as R5G) */
                 if (pmFullClears)
@@ -2591,6 +2754,14 @@ static void pm_present()
     else {
         unsigned int target = pmVbl0 + pmLogic; /* logic only: on time, not ahead of it */
         if ((int)(VBLANK_COUNT - target) < 0) {
+#if defined(SCD_SDFX)
+            if (pmShown && floorHW && flrTitle) { /* R12: the Genesis's colours and the water's scroll go on with it -
+                                                     its record a blank ahead, as a picture's */
+                while ((int)(VBLANK_COUNT - (target - 1)) < 0) {
+                }
+                title_hw_frame(0x10000);
+            }
+#endif
             while ((int)(VBLANK_COUNT - target) < 0) {
             }
             if (pmShown)

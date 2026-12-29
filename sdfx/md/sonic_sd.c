@@ -871,57 +871,12 @@ static uint32_t sky_pics = 0;           /* the swirl's pictures (the 68000's add
 static uint16_t sky_tick = 0;
 extern volatile uint32_t sd_ticks;      /* crt0.s: the vertical blanks */
 
-/* R11: the title (stage 9) - its sky's colours are this side's. The 32X fades its own colours at every vertical blank
-   (the flash, the fade out); the SH2's records come once a picture, so colours sent in them stepped behind. The SH2
-   gives each colour once, unfaded, 5 bits a part (op 10), and the fade as the master SH2's byte of COMM14, written
-   whenever it sets its own colours: 0x40 | white << 5 | amount (0-31). COMM14 is the parking handshake's (A5 / 5A):
-   this value is never A5, a 0 (after a park) is no news, and it is read here, in the main loop, never during a park.
-   The blend is the SH2's (pm_colours), then 3 bits a part; worked out here when the byte or a colour changes and
-   written in the next blank's first lines. */
-static uint8_t  ttl_on = 0, ttl_fade = 0x40, ttl_dirty = 0, ttl_ready = 0;
-static uint16_t ttl_base[64] SD_DATA = { 0 };
-static uint16_t ttl_out[64] SD_DATA = { 0 };
-static void ttl_step(void)
-{
-    uint16_t k;
-    uint8_t f = *(vu8 *)0xA1512E, v;
-    if ((f & 0x40) && !(f & 0x80) && f != ttl_fade)
-        ttl_fade = f, ttl_dirty = 1;
-    if (ttl_dirty) {
-        /* (no multiply routine here: the blend of each of the 32 levels by adding - (ia * v >> 8) + (a * fc >> 8)) */
-        const uint16_t a5 = ttl_fade & 31, a = (uint16_t)(a5 << 3 | a5 >> 2), ia = 255 - a;
-        const uint16_t add = (ttl_fade & 0x20) ? (uint16_t)(((a << 5) - a) >> 8) : 0;
-        uint8_t lut[32];
-        uint16_t acc = 0;
-        ttl_dirty = 0;
-        for (k = 0; k < 32; k++) {
-            lut[k] = (uint8_t)((a ? (acc >> 8) + add : k) >> 2);
-            acc += ia;
-        }
-        for (k = 0; k < 64; k++) {
-            const uint16_t c = ttl_base[k];
-            ttl_out[k] = (uint16_t)((uint16_t)lut[(c >> 10) & 31] << 9 | (uint16_t)lut[(c >> 5) & 31] << 5 | (uint16_t)lut[c & 31] << 1);
-        }
-        ttl_out[0] = 0;                 /* the backdrop (the border): black - the sky is the 32X's colour 0 */
-        ttl_ready = 1;
-        return;
-    }
-    v = *(vu8 *)0xC00008;
-    if (ttl_ready && v >= 0xE0 && v <= 0xEA && SGB_READY == 0) {
-        ttl_ready = 0;
-        VDP_CTRLL = 0xC0000000UL;
-        for (k = 0; k < 64; k += 2)
-            VDP_DATAL = (uint32_t)ttl_out[k] << 16 | ttl_out[k + 1];
-    }
-}
-
 static void sky_end(void)
 {
     if (!sd_sky)
         return;
     SGB_FLAG = 0;                       /* the SH2's records off first */
     sd_sky = 0;
-    ttl_on = 0;
     VDP_CTRL = 0x8134;
     md_init_hw();                       /* the text set-up back (as command 68's off) */
     md_clear_planes();
@@ -998,7 +953,7 @@ static int sky_begin(uint16_t stage)
         VDP_DATAL = 0;
     {   /* the sky's blocks: (video RAM address, words, the words) ... (0, 0) */
         const vu16 *p = (const vu16 *)(SKY_WIN + 0x100);
-        uint32_t left = (SKY_HEAD - 0x100) >> 1;
+        uint32_t left = ((stage == 9 ? size : SKY_HEAD) - 0x100) >> 1;   /* (R12: the title's cells are more than a sky's) */
         for (i = 0; i < 64; i++) {
             const uint16_t a = p[0], n = p[1];
             if ((!a && !n) || (uint32_t)n + 2 > left)
@@ -1015,12 +970,8 @@ static int sky_begin(uint16_t stage)
         VDP_DATAL = 0;
     sky_want = sky_staged = sky_cur = -1;
     sky_buf = 0; sky_ready = 0; sky_dk = 0; sky_drem = -1; sky_doff = 0;
-    ttl_on = (uint8_t)(stage == 9);
-    if (ttl_on) {
-        for (k = 0; k < 64; k++) ttl_base[k] = 0;
-        ttl_fade = 0x40; ttl_dirty = 0; ttl_ready = 0;
-        VDP_CTRL = 0x9200;              /* no window (a sky's rows 15-27): plane A whole */
-    }
+    if (stage == 9)
+        VDP_CTRL = 0x9200;              /* R12: the title - no window (a sky's rows 15-27): plane A whole, the emblem's */
     sky_show = 1;                       /* the Genesis display on with the first picture (op 9) */
     SGB_LAST = 0;
     SGB_READY = 0;
@@ -1049,11 +1000,6 @@ static void c_floor(void)
     }
     else if (op == 6)
         COMM8L = (sd_sky && hi >= 1 && hi <= 47) ? sky_pidx[hi] : 0;
-    else if (op == 10) {                /* R11: the title's colour hi, unfaded (5 bits a part: 0BBBBBGGGGGRRRRR) */
-        if (sd_sky && ttl_on && hi < 64 && ttl_base[hi] != (uint16_t)COMM8L)
-            ttl_base[hi] = (uint16_t)COMM8L, ttl_dirty = 1;
-        COMM12 = 10;
-    }
     else if (op == 7)
         sky_end();
     else
@@ -1064,10 +1010,6 @@ static void c_floor(void)
 void sd_step(void)
 {
     uint16_t v, tick = (uint16_t)sd_ticks;
-    if (sd_sky && ttl_on) {
-        ttl_step();
-        return;
-    }
     if (!sd_sky || !sky_swirl)
         return;
     v = *(vu8 *)0xC00008;

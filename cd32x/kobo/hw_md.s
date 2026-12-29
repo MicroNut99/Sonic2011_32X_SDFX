@@ -1881,7 +1881,18 @@ sgb_vblank:
         move.w  (a0)+,d4                /* name-table groups */
         bra.b   3f
 1:      move.w  (a0)+,d0                /* VRAM address -> write command */
+        btst    #0,d0                   /* SDFX R12: an odd address - colours in a row from CRAM byte address - 1 (the
+                                           title's fade, all 63 a step: among the palette changes at the record's end
+                                           they were written in the top border - dots; the groups are the blank's first
+                                           work). Not into the normal colours' shadow: no water line with them. */
+        beq.b   6f
         moveq   #0,d1
+        move.w  d0,d1
+        andi.w  #0x7E,d1
+        ori.w   #0xC000,d1
+        swap    d1
+        bra.b   7f
+6:      moveq   #0,d1
         move.w  d0,d1
         andi.w  #0x3FFF,d1
         ori.w   #0x4000,d1
@@ -1889,7 +1900,7 @@ sgb_vblank:
         rol.w   #2,d0
         andi.w  #3,d0
         move.w  d0,d1
-        move.l  d1,(a2)
+7:      move.l  d1,(a2)
         move.w  (a0)+,d1                /* words in the group */
         subq.w  #1,d1
         bmi.b   3f

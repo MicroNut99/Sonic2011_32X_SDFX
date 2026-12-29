@@ -312,16 +312,8 @@ static void ttl_begin() /* (floor_hw_begin: the title) */
     }
     ssxTitle = true;
 }
-static bool ttl_clouds(unsigned int scroll) /* (scd_pm_draw3dscene) lines 0-99; false: the SH2 draws its clouds */
+static void ttl_frame(unsigned int scroll) /* FRAME: the clouds' picture for this scroll */
 {
-    if (!ssxTitle)
-        return false;
-    unsigned short st = ssx_idle(4);
-    if (!SSX_IS(st) || (st & 1)) {
-        ssxTitle = false;
-        return false;
-    }
-    const unsigned char tog = (unsigned char)((st >> 3) & 1);
     const unsigned int X = 900u << 12, Z = (336u << 12) - 47418u + (scroll & 2047u) * 672u, Y = 833721733u, cs = 64u;
     ssx_send(SFL_OP(SFL_FRAME, 49));
     ssx_send(SFL_DATA(X)), ssx_send(SFL_DATA(X >> 12)), ssx_send(SFL_DATA(X >> 24));
@@ -329,19 +321,19 @@ static bool ttl_clouds(unsigned int scroll) /* (scd_pm_draw3dscene) lines 0-99; 
     ssx_send(SFL_DATA(Y)), ssx_send(SFL_DATA(Y >> 12)), ssx_send(SFL_DATA(Y >> 24));
     ssx_send(SFL_DATA(0)), ssx_send(SFL_DATA(0));
     ssx_send(SFL_DATA(cs)), ssx_send(SFL_DATA(cs >> 12));
-    const unsigned int v0 = VBLANK_COUNT;
-    for (;;) {
-        st = SSX_STATUS();
-        if (!SSX_IS(st) || VBLANK_COUNT - v0 > 4) {
-            ssxTitle = false;
-            return false;
-        }
-        if (!(st & 1) && ((st >> 3) & 1) != tog)
-            break;
-        ssx_pause();
-    }
-    const volatile unsigned int *src = SSX_PICTURE() + (SSX_ROWS - 1) * (SSX_COLS / 4);
-    for (int y = 0; y < SSX_ROWS; ++y, src -= SSX_COLS / 4) {
+}
+/* the core's rows m0 .. m1 - 1 (its row 0 is the screen's line 99) into the picture */
+static void ttl_rows(unsigned int m0m1)
+{
+    const int m0 = (int)(m0m1 & 0xFF), m1 = (int)(m0m1 >> 8);
+#if defined(SCD_SDFX)
+    const unsigned char *xf = floorHW && TTG->file ? TTG->file + ttl_t3()[9] : 0;
+#else
+    const unsigned char *xf = 0;
+#endif
+    const volatile unsigned int *src = SSX_PICTURE() + m0 * (SSX_COLS / 4);
+    for (int m = m0; m < m1; ++m, src += SSX_COLS / 4) {
+        const int y = SSX_ROWS - 1 - m;
         /* R11: with the sky the Genesis's backdrop (floorHW) the rows are written whole, 0s too - the frame buffer
            itself, not its overwrite image: nothing is drawn under the clouds and nothing clears them first */
         volatile unsigned int *dst = (volatile unsigned int *)((floorHW ? 0x24000000u : 0x24020000u) + PM_FB_PIXELS + PM_STRIDE * y);
@@ -349,7 +341,78 @@ static bool ttl_clouds(unsigned int scroll) /* (scd_pm_draw3dscene) lines 0-99; 
             dst[i] = src[i], dst[i + 1] = src[i + 1], dst[i + 2] = src[i + 2], dst[i + 3] = src[i + 3];
             dst[i + 4] = src[i + 4], dst[i + 5] = src[i + 5], dst[i + 6] = src[i + 6], dst[i + 7] = src[i + 7];
         }
+        if (xf) /* R12: right of the emblem the clouds are in front of the Genesis (its planet): the colour itself,
+                   without the copy's 0x40 - every cloud colour has bit 7, 0 has not */
+            for (int i = xf[y]; i < SSX_COLS / 4; ++i) {
+                const unsigned int v = dst[i];
+                dst[i]               = v ^ ((v >> 1) & 0x40404040u);
+            }
     }
+}
+/* R12: THE CLOUDS WITHOUT THE WAIT. Half of the clouds' time was waiting for the core's picture (6.7 to 9 ms). Now the next picture is asked for while this one is being copied: the scroll moves
+   by the same amount every picture, so the next one's is known (if it turns out otherwise - the pace changed - that
+   picture is asked for again and waited for, as before). The core has one picture and draws its rows from 0 up, so the
+   copy goes the same way and the next FRAME is sent when 80 of the 100 rows are over here: the core is behind the copy
+   all the way. */
+static bool ttl_clouds(unsigned int scroll) /* (scd_pm_draw3dscene) lines 0-99; false: the SH2 draws its clouds */
+{
+    if (!ssxTitle)
+        return false;
+    scroll &= 2047u;
+#if defined(SCD_SDFX)
+    TtlGen *t = floorHW && TTG->file ? TTG : 0;
+#else
+    void *t = 0;
+#endif
+    unsigned short st;
+    const unsigned int v0 = VBLANK_COUNT;
+#if defined(SCD_SDFX)
+    if (t && t->pre && t->preScroll == scroll) { /* asked for a picture ago: there by now, or nearly */
+        for (;;) {
+            st = SSX_STATUS();
+            if (!SSX_IS(st) || VBLANK_COUNT - v0 > 4) {
+                ssxTitle = false;
+                return false;
+            }
+            if (!(st & 1))
+                break;
+            ssx_pause();
+        }
+    }
+    else
+#endif
+    {
+        st = ssx_idle(4);
+        if (!SSX_IS(st) || (st & 1)) {
+            ssxTitle = false;
+            return false;
+        }
+        const unsigned char tog = (unsigned char)((st >> 3) & 1);
+        ttl_frame(scroll);
+        for (;;) {
+            st = SSX_STATUS();
+            if (!SSX_IS(st) || VBLANK_COUNT - v0 > 4) {
+                ssxTitle = false;
+                return false;
+            }
+            if (!(st & 1) && ((st >> 3) & 1) != tog)
+                break;
+            ssx_pause();
+        }
+    }
+#if defined(SCD_SDFX)
+    if (t) {
+        const unsigned int next = (scroll + ((scroll - t->last) & 2047u)) & 2047u;
+        t->last = (unsigned short)scroll;
+        ttl_rows(0u | 80u << 8); /* (shared with the second SH2 it was no faster: 60 rows took this one longer than
+                                    100 alone - the two wait for each other on the cart's bus) */
+        ttl_frame(next);
+        ttl_rows(80u | 100u << 8);
+        t->pre = 1, t->preScroll = (unsigned short)next;
+        return true;
+    }
+#endif
+    ttl_rows(0u | (unsigned int)SSX_ROWS << 8);
     return true;
 }
 static void ssx_copy_tile(int dest) /* (scd_pm_copy_tile) the tile's pixels now pmTileMap[dest]'s */

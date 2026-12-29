@@ -229,3 +229,42 @@ emblem (plane A) and Sonic's body (two layers of sprites: 20 colours, no cell-by
 Genesis, the clouds behind the Genesis by their colours' priority bit, the banner kept in the frame buffer (nothing
 moves over it); then the clouds' copy shared by the two SH2s. The Options-side main menu (the turning wedges) is 10.9
 pictures a second on the console and is its own job.
+
+## R12 (29 Dec 2026): the title, step 2 - 30 pictures a second and more
+
+The owner's list, 29 Dec: "1. Title Screen. at 30fps+". In the emulator (console timing) the steady title is now **38
+new pictures a second, never more than 2 frames on one picture** (R11: 15; R9 on the console: 10). Not yet on the
+console.
+
+- **The emblem is the Genesis's plane A, Sonic's body 20 Genesis sprites in two palette lines** (`FLR/SKY9.BIN`, now
+  made from `Data.rsdk` too: `tools/sdfx_title.py --sky9 <Data.rsdk> <FLOOR9.BIN> <out>`; its table 'T3' at 0xB0 says
+  where the names, the sprites' heights, the clouds' edge and the palette table are). The SH2 reads the file where the
+  68000 loaded it (cart 0x380000) and sends the names and the sprites' heights in its records when the game first
+  draws the three pieces, takes them away when it stops. **Under the flash's white they all go at once, a vertical
+  blank each** - a step a picture made the eight pictures that come out of the white the slow ones.
+- **The banner stays in the frame buffer**: drawn into both buffers once, then skipped; drawn again when anything but
+  PRESS START goes over it.
+- **The clouds are behind the Genesis by colour, not by drawing order.** The core's tiles (`FLR/TTLC.BIN`) use copies
+  of the four cloud colours (colour | 0x40: 200, 203, 204, 215 - free in the title's palette) without the 32X's
+  priority bit; right of the emblem, where the planet is, the copy loop turns them back into the colours themselves,
+  which have it. **The colours themselves stay in front**: the flash's white rectangle is colour 151 - when 151 was
+  the one behind, the mountains showed through the flash's first frame.
+- **The clouds' picture is asked for a picture ahead**: after rows 0-79 are copied the core is told the next scroll
+  (this one plus the last step), and draws while the SH2 finishes; a wrong guess draws again. Sharing the copy between
+  the two SH2s was slower (both wait on the cart's bus) and is not in.
+- **The Genesis's colours are the record's again, and R11's fade on the 68000 is gone** (`ttl_step`, command 80 op 10,
+  COMM14's byte): it ran a blank behind the 32X's. `ttl_gen` makes the colours for the record from this frame's fade;
+  a frame of logic alone sends a record too, a blank ahead, as a picture's is.
+- **A record's colours as its first group** (`hw_md.s` `sgb_vblank`: an odd address is CRAM's, the words go in a row):
+  63 colours among the palette changes at the record's end were written in the top border - dots there at every step
+  of the fade. Read off every frame of the flash (`tmeas.py`: lit pixels in the border's first lines).
+- State with no room in SDRAM (8 bytes left) lives in the Genesis sprite list's array, unused in picture mode (`TTG`).
+
+Why not 60: 32,000 cloud pixels are read over the cart's bus every picture; that copy and the wait for the blank are
+the master SH2's time now.
+
+**The 2011 game's videos** (the owner, 29 Dec: "Why doesnt the Sega Atrack video play?"): the port has no video
+player (`engine/Video.cpp` logs and skips). The opening and the endings are `.ogv` files beside `Data.rsdk`, not in
+it. The plan when it is taken up: a stream converted at build time and played from the card with commands 38 / 46,
+240 x 150 unstretched, 620 kbps or less, the sound 0.3 s early - the settings the owner found on his console with
+another port's player.
