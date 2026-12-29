@@ -85,3 +85,20 @@ not compared.
 ## Credits
 
 Victor Luchits (viciious), Chilly Willy, krikzz; the decompilation of the 2011 engine by Rubberduckycooly and RMGRich.
+
+## R5 (28 Dec 2026): the flash between levels
+
+**What the owner saw** (R4 on the console, every level change; his video of Palmtree Panic 2 into 3 at 1:50): in the
+black gap before the new level, the level shows for one game frame at full brightness - half drawn, the HUD's words
+without their numbers - then black again for half a second, then the fade-in.
+
+**What it was.** A scene's first picture went out before the scene's own fade from black was in force: the engine
+clears its fade when a scene loads, and the scripts set theirs a frame later. On the PC that first frame is covered;
+here the fade is applied to the Genesis palette, so nothing covered it.
+
+**The fix** (`engine/Scene.cpp`, the end of the stage's load): the engine's fade is set to black for the scene's first
+frames; the scripts' `SetScreenFade` takes over as before. No change to the hot code or the SDRAM.
+
+**Not reproduced in the emulator** - the flash was found on the owner's video only, by the brightness of every frame
+(two frames at 38 in a run of 0). A recording is read frame by frame at its transitions; a contact sheet at one frame
+in five seconds does not show a fault that lasts a thirtieth of a second.
