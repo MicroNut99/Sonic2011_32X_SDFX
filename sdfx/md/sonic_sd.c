@@ -729,6 +729,11 @@ static void c_planes(void)
         oCram = *(const vu32 *)(base + 32);
         if (!(off & 1) && magic == 0x53434D47UL && ver == 1 && cells > 0 && cells <= 1536 &&
             (off & 0xFFFFFUL) + size <= 0x100000UL && oCell < size && oZero < size && oCram < size) {
+            if (fill) {                                 /* R8: the display is off while the cells load and shows colour 0,
+                                                           which planes-off left black for the border: the hold colour */
+                VDP_CTRLL = 0xC0000000UL;
+                VDP_DATAL = fill << 16 | fill;
+            }
             for (i = 0; i < 16; i++)
                 VDP_CTRL = sgb_regs[i];
             md_copy_vram(0xC000, (const void *)(base + oZero), 0x1000);     /* planes, sprite table, h-scroll table */
@@ -757,13 +762,19 @@ static void c_planes(void)
         MARS_BANK = 0;
     } else if (op == 2) {
         SGB_FLAG = 0;
-        md_init_hw();                                   /* the VDP's text set-up, font, colours; VRAM cleared */
-        md_clear_planes();
         fill = off & 0x0EEEUL;                          /* R7: one colour everywhere while the next scene loads */
         if (fill) {
+            /* R8: the colour first and nothing else. R7 set the text mode up before it (md_init_hw: its own
+               colours, VRAM cleared) and the screen was black for 6 frames in the middle of a time warp's white
+               (the owner's video of 19:56). With every colour the same the act's old picture is that colour;
+               the next act's set-up (op 1) replaces all of it. The H-int does nothing while SGB_FLAG is 0. */
             VDP_CTRLL = 0xC0000000UL;
-            for (i = 0; i < 32; i++)
+            VDP_DATAL = fill;                           /* colour 0 black: the border stays dark (the picture covers the screen) */
+            for (i = 1; i < 32; i++)
                 VDP_DATAL = fill << 16 | fill;
+        } else {
+            md_init_hw();                               /* the VDP's text set-up, font, colours; VRAM cleared */
+            md_clear_planes();
         }
         ok = 1;
     }

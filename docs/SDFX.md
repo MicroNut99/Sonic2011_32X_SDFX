@@ -134,3 +134,44 @@ pale shapes on blue for 2.5-4.7 s.
 emulator's profile of it: 42 % of both SH2s' time in `pm_sprite_row` (the master 24.6, the slave 17.6), the slave idle
 30 %, `scd_pm_draw3dscene` 8.5 %, `pm_present` 4.3 %, `scd_pm_rect` 4.2 %. The master is the limit; the sprites'
 rows are not shared evenly.
+
+## R8 (28 Dec 2026): the time warp's own scene
+
+The owner's video of R7 (19:56): the white is held through the load as meant, but (1) in the middle of it the screen was
+black for 6 frames, and (2) before it the picture stood still for 4.2 s - white shapes on the level's sky colour - where
+the 2011 game shows Sonic rising with stars over green noise. His question: "Why cant the player just go up and fade into
+white? Isnt that what it suppose to happen?" - it is, and R8 draws it.
+
+**The 6 black frames.** The 68000's planes-off (command 68, op 2) set the text mode up (`md_init_hw`: its own colours,
+VRAM cleared) and only then wrote the hold colour into the palette. With a hold colour it now writes the palette and
+nothing else: colours 1-63 the hold colour, colour 0 black so the border stays dark (the picture covers the screen).
+
+**The still picture.** The game's script (Time Warp, draw) fades to (208, 255, 224), then turns every tile layer off,
+clears the objects and fills the screen with 90 sprites of noise, 32 x 32 (14 pictures in `Global/Items3.gif`, two game
+frames each, 4 pixels down a frame, flipped at random), Warp Sonic and his stars in front, for 32 + 120 + 40 frames;
+then it fades to the same white for 180 frames and loads. `planes_frame` sent no record when no tile layer was on: the
+act's last picture stayed, in the colours of the fade's last step. Now (`plat_mars.cpp`, `warp_frame`, cart code):
+
+- the noise is plane A: 8 rows of 10 blocks of 4 x 4 cells, each block the picture and flip of the script's own tile
+  entity, written every frame (1,280 name words), the plane's vertical scroll from the entities' y. 90 sprites of
+  32 x 32 are more than the VDP shows (80 sprites, 320 pixels a line);
+- its cells are made at build time (`tools/sdfx_warp.py` -> `engine/WarpCells.inc`, 7 KB in the cart): the act's sprite
+  pack has the 14 pictures only in the nearest colours its palette lines had left (olive and grey in Palmtree Panic).
+  They go over the act's first tile cells in the scene's first record - the scene ends in a load;
+- its 8 colours (engine palette indices 6, 32-38, with the fade) go into the palette line no sprite of the frame uses;
+- the noise's own sprite draws are taken out of the frame's sprite list (**a script frame's sheet is its object's,
+  `spriteSheetID` - the frame's own `sheetID` field is not it**); Warp Sonic and the stars are the record's sprites.
+
+SDRAM is full, so nothing new is kept between frames but `sgbBLayer = -28` ("the cells are in VRAM"). The plane wraps at
+256 lines where the script's tiles wrap at 288, and shows the first 8 of the script's 9 rows: noise either way.
+
+Tested in the emulator only: a warp forced in Palmtree Panic 1 (a local `--poke` in ares-headless: Warp.Destination 1,
+Warp.Timer 219) - white, the noise with Sonic and the stars as in the 2011 clip, white through the load with no dark
+frame, the past fading in from white. Not on the console when this was written.
+
+**The title's speed** (10 pictures a second): measured, not changed in R8. A picture is 45 sprites (about 150,000
+pixels: 7 big ones the two SH2s share by rows, 36 water strips of 512 x 4 and the planet on the first SH2 alone), the
+sky's rectangle (32,000) and the core's clouds copied in (32,000). `PM_DEFER` (written, off): small sprites to the second
+SH2 while the first goes on with the next one clear of it - the two SH2s' sprite time came out even (41 % / 46 % from
+49 % / 35 %) and the picture still took 6 vertical blanks. What would move it: the water, the mountains and the sky on
+the Genesis planes (line scroll), where they cost the SH2s nothing.

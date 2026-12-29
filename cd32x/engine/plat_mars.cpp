@@ -872,6 +872,114 @@ static void pause_frame()
     wN       = 0;
     rec_handover();
 }
+/* R8: the time warp's own scene (the owner's videos of 28 Dec: a still picture of white shapes for 2.5 - 4.7 s where the
+   2011 game shows its warp). The script (Time Warp, draw) turns every tile layer off, clears the objects and fills the
+   screen with 32 x 32 sprites of noise (14 pictures, 2 game frames each, moving down 4 pixels a frame, flipped at
+   random), Warp Sonic and his stars in front. With no tile layer planes_frame sent no record: the act's last picture
+   stayed. Here the noise goes on plane A (90 sprites of 32 x 32 are more than the VDP shows: 80, and 320 pixels a line),
+   from the tiles' own entities - picture, flip. Its cells are the cart's (WarpCells.inc, tools/sdfx_warp.py: the act's
+   sprite pack has the pictures only in the colours its palette lines had left), put over the act's first tile cells -
+   the scene ends in a load, which brings the next act's - and its 8 colours go into the palette line no sprite of the
+   frame uses. The plane wraps at 256 lines where the script wraps at 288, and its rows are the first 8 of the script's 9:
+   noise either way. Warp Sonic and the stars are the record's sprites. Cart code; SDRAM is full: the one thing kept
+   between frames (the cells are in VRAM) is sgbBLayer = WARP_UP, which no act's layer is. */
+#include "../../engine/WarpCells.inc"
+#define WARP_TYPE 28 /* the global object list's Time Warp (the script creates it by this number) */
+#define WARP_UP (-28)
+static bool warp_frame() __attribute__((noinline));
+static bool warp_frame()
+{
+    if (objectEntityList[0].type != WARP_TYPE || stageMode != STAGEMODE_NORMAL)
+        return false;
+    const ObjectScript *os = &objectScriptList[WARP_TYPE];
+    const SpriteFrame *sf  = &scriptFrames[os->frameListOffset];
+    if (os->frameCount < 14 || sf->width != 32 || sf->height != 32)
+        return false;
+    const unsigned char *f      = SGB_FILE;
+    const unsigned short *slots = (const unsigned short *)(f + *(const unsigned int *)(f + 16));
+    const uint8_t *pk           = sprites.pack;
+    const uint8_t *sets         = pk + mds_rd32(pk + 20);
+    short set[14];
+    for (int k = 0; k < 14; ++k) {
+        int fr = mds_find(&sprites, os->spriteSheetID, sf[k].sprX, sf[k].sprY, 32, 32); /* (a script's frames: its object's sheet) */
+        set[k] = (short)(fr < 0 ? -1 : mds_rd16(pk + mds_rd32(pk + 12) + 24 * fr + 10));
+    }
+    int n = 0, lines = 0; /* the noise's own sprite draws out of the list; the palette lines the others use */
+    for (int i = 0; i < sprites.ndraw; ++i) {
+        bool noise = false;
+        for (int k = 0; k < 14; ++k)
+            if (sprites.draw[i].set == (uint16_t)set[k])
+                noise = true;
+        if (!noise) {
+            lines |= 1 << (sets[12 * sprites.draw[i].set + 9] & 3);
+            sprites.draw[n++] = sprites.draw[i];
+        }
+    }
+    sprites.ndraw = n;
+    int line = 0;
+    for (int l = 0; l < 4; ++l)
+        if (!(lines >> l & 1))
+            line = l;
+    SgbOut o;
+    sgb_out_begin(&o, SGB_FB_REC, SGB_REC_MAX);
+    mds_record(&sprites, &o);
+    const bool up = sgbBLayer == WARP_UP;
+    if (!up) /* the first record: the cells (every colour is the fade's white for the scene's first frames) */
+        sgb_write_run(&o, 32, warpCells, 14 * 16 * 16);
+    else
+        for (int row = 0; row < 8; ++row)
+            for (int cy = 0; cy < 4; ++cy) {
+                uint16_t w[40];
+                for (int col = 0; col < 10; ++col) {
+                    const Entity *e = &objectEntityList[1 + row * 10 + col];
+                    unsigned b      = (unsigned)line << 13 | (1 + 16 * ((unsigned)(e->frame >> 1) % 14u));
+                    unsigned fl     = e->direction & 3;
+                    unsigned sy     = (fl & 2) ? 3 - cy : cy;
+                    for (int cx = 0; cx < 4; ++cx) /* a sprite's cells go down its columns */
+                        w[col * 4 + cx] = (uint16_t)((b + ((fl & 1) ? 3 - cx : cx) * 4 + sy) | fl << 11);
+                }
+                sgb_write_run(&o, (uint16_t)(SGB_NAME_A + (row * 4 + cy) * 128), w, 40);
+            }
+    for (int i = 0; i < SCREEN_YSIZE; ++i) hsA[i] = hsB[i] = 0;
+    uint16_t cIdx[64], cCol[64];
+    int nc = 0;
+    for (int i = 0; i < 64; ++i) {
+        int idx = slots[i];
+        if (i >> 4 == line && (i & 15) >= 1 && (i & 15) <= WARP_NIDX)
+            idx = warpIdx[(i & 15) - 1];
+        if (idx == 0xFFFF)
+            continue;
+        uint16_t c565 = activePalette[idx];
+        if (fadeMode > 0)
+            c565 = sgb_fade565(c565, fadeR, fadeG, fadeB, fadeA);
+        uint16_t c = sgb_md_color(c565);
+        if (c != cramSent[i]) {
+            cIdx[nc]    = (uint16_t)i;
+            cCol[nc++]  = c;
+            cramSent[i] = c;
+        }
+    }
+    /* the plane 4 lines further down each game frame, as the script moves its tiles (their y: 16.16) */
+    uint16_t vA = (uint16_t)(-(objectEntityList[1].YPos >> 16) & 0xFF);
+    if (sgb_out_end(&o, vA, 0, hsA, hsB, SCREEN_YSIZE, cIdx, cCol, nc) < 0) {
+        for (int k = 0; k < nc; ++k) cramSent[cIdx[k]] = 0xFFFF; /* not sent: again next frame */
+        mds_forget(&sprites);
+        return true;
+    }
+    sgbBLayer   = WARP_UP;
+    layoutQLost = true; /* plane A is no longer what the act's plane state says */
+    wN          = 0;
+    rec_handover();
+    return true;
+}
+static void bare_frame() __attribute__((noinline));
+static void bare_frame() /* a frame with no tile layer and sprites: the pause menu, the time warp */
+{
+    if (stageMode == STAGEMODE_PAUSED)
+        pause_frame();
+    else
+        warp_frame();
+}
 static void planes_frame() SCD_HOT; /* PORT32X R1V: every frame - SDRAM (RetroEngine.hpp SCD_HOT) */
 static void planes_frame() /* the frame's record -> the 68000 (as host/md_check.cpp sgb_frame) */
 {
@@ -897,11 +1005,8 @@ static void planes_frame() /* the frame's record -> the 68000 (as host/md_check.
     int bgSeen = frameBg;
     frameBg    = -1;
     if (unsupported || !fgSlots || bgLayer != bgSeen) {
-        if (!fgSlots && stageMode == STAGEMODE_PAUSED && sprites.ndraw) { /* REV R4B: the pause menu */
-            pause_frame();
-            sprites.ndraw = 0;
-            return;
-        }
+        if (!fgSlots && sprites.ndraw) /* REV R4B: the pause menu; R8: the time warp (bare_frame, cart) */
+            bare_frame();
         sprites.ndraw = 0; /* REV R3: the sprites keep the last picture too */
         return;            /* the planes keep the last picture */
     }
@@ -1420,7 +1525,75 @@ static void pm_dirty_reset();
 static bool ssx_sky(const TileLayer *layer, int rowEnd); /* SONIC CD32X FPGA (scd_ssx.h): pm_sky_rows' rows from the FPGA */
 #define PM_SKY_HOOK(layer, rowEnd) ssx_sky((layer), (rowEnd))
 #endif
+/* #define PM_DEFER 1 */ /* R8: below - written and run in the emulator, NOT in the R8 build: it balanced the two SH2s on the title (41 % / 46 % of their time in sprite rows, from 49 % / 35 %) and the picture still took 6 vertical blanks */
 #include "scd_pm.h"
+#ifdef PM_DEFER
+/* R8: THE TITLE'S SPRITES ON BOTH SH2s (the owner, 28 Dec: "work on the speed and accuracy of the main title animation.
+   Its slow. Needs to be smoother" - 10 pictures a second). The title draws 45 sprites a picture: 7 big ones, which the
+   two SH2s already share by rows (PM_SPLIT), and 36 of 2,048 pixels and 2 smaller, which the first SH2 drew alone while
+   the second waited - the first was the limit (the profile: the second idle 30 % of the time). Now a plain sprite too
+   small to share by rows goes to the second SH2 whole and the first goes on: the next sprite it draws itself at once if
+   its rectangle is clear of the one the second is drawing (two sprites that do not overlap can be drawn in either
+   order; the writes are the 32X's overwrite image - a 0 byte is not written, so neighbours share no word), else it
+   waits for the second first. Anything else that draws waits too: pmPend is set while a sprite is out, and every draw
+   starts with PM_FLUSH -> pm_pending_draw -> pm_join; pm_frame_end joins before the picture is shown.
+   The job and its rectangle are kept in the Genesis sprite list's memory (sprites.draw: no act's sprites in a scene the
+   32X draws; SDRAM is full). A stale mark there is harmless: the join finds the second SH2 done. Cart code. */
+struct PmDefer {
+    PmSpriteJob j;
+    short x0, y0, x1, y1;
+    unsigned int busy;
+};
+#define PM_DEFER_MARK 0x50443831u
+#define PM_DEFER_MIN 512 /* pixels: below this the hand-over costs more than it saves */
+#define PMD ((PmDefer *)(void *)sprites.draw)
+static_assert(sizeof(PmDefer) <= sizeof(sprites.draw), "R8: the deferred sprite in the sprite list's memory");
+static bool pm_busy() { return PMD->busy == PM_DEFER_MARK; }
+static void pm_sprite_whole_slave(unsigned int a) { pm_sprite_part((const PmSpriteJob *)a, 0, 1); }
+static void pm_join() __attribute__((noinline));
+static void pm_join()
+{
+    PmDefer *d = PMD;
+    if (d->busy == PM_DEFER_MARK) {
+        d->busy = 0;
+        pmPend  = false;
+        if (!slave_wait(30)) {
+            slaveState = -1;
+            pm_sprite_part(&d->j, 0, 1);
+        }
+    }
+}
+static bool pm_defer_sprite(const PmSpriteJob *j) __attribute__((noinline));
+static bool pm_defer_sprite(const PmSpriteJob *j) /* true: the sprite is drawn, or on its way */
+{
+    PmDefer *d = PMD;
+    const int x1 = j->x + j->width, y1 = j->y + j->height;
+    /* blended, tiny, or big enough to share by rows: as before, once the second SH2 is free */
+    const bool old = j->a16 >= 0 || j->width * j->height < PM_DEFER_MIN ||
+                     (j->height >= PM_SPLIT_MIN && j->width * j->height >= PM_SPLIT_PIXELS);
+    if (d->busy == PM_DEFER_MARK) {
+        if (SLAVE_BOX[4] == slaveSeq) { /* done meanwhile */
+            d->busy = 0;
+            pmPend  = false;
+        }
+        else if (j->a16 < 0 && j->width * j->height < PM_SPLIT_PIXELS &&
+                 (j->x >= d->x1 || x1 <= d->x0 || j->y >= d->y1 || y1 <= d->y0)) {
+            pm_sprite_part(j, 0, 1); /* clear of it: beside it */
+            return true;
+        }
+        else
+            pm_join();
+    }
+    if (old || !slave_ready())
+        return false;
+    d->j  = *j;
+    d->x0 = (short)j->x, d->y0 = (short)j->y, d->x1 = (short)x1, d->y1 = (short)y1;
+    d->busy = PM_DEFER_MARK;
+    pmPend  = true;
+    slave_post(pm_sprite_whole_slave, (unsigned int)&d->j);
+    return true;
+}
+#endif /* PM_DEFER */
 #if SCD_FPGA
 #include "scd_sfl.h" /* SONIC CD32X FPGA / SDFX: the special stages' floor drawn by the game's own core (fpga/sonicfx) */
 #endif

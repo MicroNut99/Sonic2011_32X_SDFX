@@ -326,6 +326,11 @@ struct PmSpriteJob {
     int rowStep, dx, width, height, x, y, a16;
     unsigned int off;
 };
+#ifdef PM_DEFER
+static bool pm_busy();
+static void pm_join();
+static bool pm_defer_sprite(const PmSpriteJob *j);
+#endif
 static void pm_sprite_part(const PmSpriteJob *j, int part, int parts)
 {
     const unsigned char *g = j->g + part * j->rowStep;
@@ -346,7 +351,13 @@ static void pm_sprite_part(const PmSpriteJob *j, int part, int parts)
 PM_SPLIT_FN(pm_sprite_part, PmSpriteJob)
 static void pm_sprite(int XPos, int YPos, int width, int height, int sprX, int sprY, int direction, int sheetID, int alpha)
 {
+#ifdef PM_DEFER /* R8: a sprite the second SH2 is still drawing does not stop the next one (pm_defer_sprite) */
+    PM_FRESH();
+    if (pmPend && !pm_busy())
+        pm_pending_draw();
+#else
     PM_FLUSH();
+#endif
     if (pmSkip)
         return;
     int widthFlip = width, heightFlip = height;
@@ -410,6 +421,10 @@ static void pm_sprite(int XPos, int YPos, int width, int height, int sprX, int s
 #ifndef PM_CHECKING
     if (j.a16 == 0)
         return; /* (less than 1/32 of the sprite: none of it; the PC check marks the place as approximated) */
+#endif
+#ifdef PM_DEFER
+    if (pm_defer_sprite(&j))
+        return;
 #endif
     if (height >= PM_SPLIT_MIN && width * height >= PM_SPLIT_PIXELS)
         PM_SPLIT(pm_sprite_part, &j); /* REV R4D: a big sprite (the menus' pictures) shared with the second SH2 */
@@ -657,6 +672,12 @@ static void pm_rect(int XPos, int YPos, int width, int height, int R, int G, int
 }
 static void pm_pending_draw() /* the waiting whole-screen rectangle, dithered: something is drawn after it */
 {
+#ifdef PM_DEFER
+    if (pm_busy()) { /* R8: what waits is the second SH2's sprite (pmPend is its flag too: every draw comes through here) */
+        pm_join();
+        return;
+    }
+#endif
     pmPend = false;
     if (pmSkip)
         return;
@@ -668,6 +689,10 @@ static void pm_pending_draw() /* the waiting whole-screen rectangle, dithered: s
 }
 static void pm_frame_end() /* the frame's fade: its last whole-screen rectangle, or none */
 {
+#ifdef PM_DEFER
+    if (pm_busy())
+        pm_join(); /* R8: the picture is whole before it is shown */
+#endif
     if (pmPend) {
         pmFadeR = pmPendR, pmFadeG = pmPendG, pmFadeB = pmPendB, pmFadeA = pmPendA;
         pmPend  = false;

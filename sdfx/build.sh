@@ -31,6 +31,7 @@ if skip audio && [ -f engine/SFXBank.inc ] && [ -f engine/CDTracks.inc ]; then e
     tail -1 "$OUT/log/audio.log"
 fi
 sh tools/build_native.sh "$DATA" > "$OUT/log/native.log" 2>&1 || { tail -5 "$OUT/log/native.log"; exit 1; }
+python3 tools/sdfx_warp.py "$DATA" engine/WarpCells.inc
 
 echo "== 3. the engine for the cartridge (cd32x: make ENGINE=1 SDFX=1)"
 rm -rf "$B"       # (the Makefile does not know engine/*.inc: always from clean - the same sources give the same bytes)
