@@ -114,3 +114,23 @@ does not show a fault that lasts a thirtieth of a second.
 **Open (the owner's video of a time warp, 17:06):** after the warp's first white flash the picture is frozen for 4.7
 seconds - white shapes on blue - where the warp sequence should play; then white, a hard cut to black for the load,
 and a hard cut back to white.
+
+## R7 (28 Dec 2026): the screen's colour through a load; the title's speed measured
+
+**R6 on the console** (the owner's videos of 19:06 and 19:12, every frame's brightness): nine black gaps in the demo
+loop and one level started from the menu, none with a bright frame in it. The flash is gone.
+
+**The time warp's fade.** The 2011 game (the owner's recording): fade to a pale white, the warp sequence (about 2 s),
+fade to white, white while the new period loads, fade from white into it. Here: white, a hard cut to black for the
+load, a hard cut back to white. R7: the colour the last scene faded to (`engine/Scene.cpp` `scdLoadRGB`) is what the
+Genesis shows while the scene loads (`planes_off`: one colour in all 64 entries, the display left on) and what the
+next act starts in (`c_planes`, the colour in COMM2's upper bits). Black for a level change, as before.
+**Not run in the emulator** - no time warp can be made there yet.
+
+**Open: the warp sequence itself.** Where the 2011 game shows its warp sequence, the port shows the level frozen as
+pale shapes on blue for 2.5-4.7 s.
+
+**Open: the title.** 10 pictures a second on the console and in the emulator (one every 6 vertical blanks). The
+emulator's profile of it: 42 % of both SH2s' time in `pm_sprite_row` (the master 24.6, the slave 17.6), the slave idle
+30 %, `scd_pm_draw3dscene` 8.5 %, `pm_present` 4.3 %, `scd_pm_rect` 4.2 %. The master is the limit; the sprites'
+rows are not shared evenly.

@@ -711,7 +711,8 @@ static void c_save(uint16_t write)
    off, the text mode back.  The file is read through the 32X's bank window (0x900000) with RV = 0. */
 static void c_planes(void)
 {
-    uint16_t op = COMM2 & 0xFF, ok = 0, i;
+    uint16_t op = COMM2 & 0x0F, ok = 0, i;
+    uint32_t fill = (uint32_t)(COMM2 >> 4) & 0x0EEEUL;  /* R7: an act's first colour (0 = black) */
     uint32_t off = COMM8L;
     if (op == 1) {
         const vu8 *base = (const vu8 *)(0x900000UL + (off & 0xFFFFFUL));
@@ -741,9 +742,10 @@ static void c_planes(void)
                own (black: the level's fade) arrived - the flash in every black gap before a level. The SH2 sends
                all 64 with the first record (plat_mars.cpp cramSync). */
             (void)oCram;
-            VDP_CTRLL = 0xC0000000UL;
+            VDP_CTRLL = 0xC0000000UL;                   /* R7: or the colour the last scene faded to (a time warp's
+                                                           white: no cut to black around the load) */
             for (i = 0; i < 32; i++)
-                VDP_DATAL = 0;
+                VDP_DATAL = fill << 16 | fill;
             SGB_LAST = 0;
             SGB_READY = 0;
             SGB_BAD = 0;
@@ -757,6 +759,12 @@ static void c_planes(void)
         SGB_FLAG = 0;
         md_init_hw();                                   /* the VDP's text set-up, font, colours; VRAM cleared */
         md_clear_planes();
+        fill = off & 0x0EEEUL;                          /* R7: one colour everywhere while the next scene loads */
+        if (fill) {
+            VDP_CTRLL = 0xC0000000UL;
+            for (i = 0; i < 32; i++)
+                VDP_DATAL = fill << 16 | fill;
+        }
         ok = 1;
     }
     COMM12 = ok;

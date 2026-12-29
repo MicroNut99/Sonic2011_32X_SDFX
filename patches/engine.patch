@@ -2928,7 +2928,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  #elif RETRO_USING_SDL1
 diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Scene.cpp engine/Scene.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Scene.cpp	2026-10-16 05:37:05.000000000 -0700
-+++ engine/Scene.cpp	2026-12-28 17:22:25.242809827 -0800
++++ engine/Scene.cpp	2026-12-28 19:23:55.338124021 -0800
 @@ -8,7 +8,11 @@
      "Bonus Stages",
      "Special Stages",
@@ -3025,18 +3025,19 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  bool drawStageGFXHQ = false;
  
  #if RETRO_USE_MOD_LOADER
-@@ -114,6 +185,10 @@
+@@ -114,6 +185,11 @@
  #endif
  }
  
 +#if defined(SONICCD32X)
 +#define SCD_LOAD_HOLD 12 /* engine frames a new scene keeps the last scene's fade colour (SDFX R6) */
-+static byte scdLoadHold = 0, scdLoadRGB[3] = { 0, 0, 0 };
++static byte scdLoadHold = 0;
++byte scdLoadRGB[3] = { 0, 0, 0 }; /* (plat_mars.cpp: the screen's colour while the scene loads - SDFX R7) */
 +#endif
  void ProcessStage(void)
  {
  #if !RETRO_USE_ORIGINAL_CODE
-@@ -122,6 +197,12 @@
+@@ -122,6 +198,12 @@
  
      switch (stageMode) {
          case STAGEMODE_LOAD: // Startup
@@ -3049,7 +3050,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
              fadeMode = 0;
              SetActivePalette(0, 0, 256);
  
-@@ -188,6 +269,18 @@
+@@ -188,6 +270,18 @@
  #endif
              ResetBackgroundSettings();
              LoadStageFiles();
@@ -3068,20 +3069,21 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
              if (renderType == RENDER_HW) {
                  texBufferMode = 0;
-@@ -236,6 +329,12 @@
+@@ -236,6 +330,13 @@
              drawStageGFXHQ = false;
              if (fadeMode > 0)
                  fadeMode--;
 +#if defined(SONICCD32X)
 +            if (scdLoadHold) { // SDFX R6 (STAGEMODE_LOAD above)
-+                --scdLoadHold;
 +                SetFade(scdLoadRGB[0], scdLoadRGB[1], scdLoadRGB[2], 0xFF);
++                if (!--scdLoadHold)
++                    scdLoadRGB[0] = scdLoadRGB[1] = scdLoadRGB[2] = 0; /* R7: black again for whatever comes next */
 +            }
 +#endif
  
              if (paletteMode > 0) {
                  paletteMode = 0;
-@@ -338,8 +437,79 @@
+@@ -338,8 +439,79 @@
      Engine.frameCount++;
  }
  
@@ -3161,7 +3163,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      StopAllSfx();
      FileInfo infoStore;
      FileInfo info;
-@@ -577,6 +747,9 @@
+@@ -577,6 +749,9 @@
          else {
              LoadStageGFXFile(stageListPosition);
          }
@@ -3171,7 +3173,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
          LoadStageCollisions();
          LoadStageBackground();
      }
-@@ -592,12 +765,21 @@
+@@ -592,12 +767,21 @@
          objectEntityList[i].scale     = 512;
      }
      LoadActLayout();
@@ -3193,7 +3195,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  }
  int LoadActFile(const char *ext, int stageID, FileInfo *info)
  {
-@@ -643,6 +825,9 @@
+@@ -643,6 +827,9 @@
  
          FileRead(&stageLayouts[0].xsize, 1);
          FileRead(&stageLayouts[0].ysize, 1);
@@ -3203,7 +3205,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
          xBoundary1    = 0;
          newXBoundary1 = 0;
          yBoundary1    = 0;
-@@ -653,7 +838,14 @@
+@@ -653,7 +840,14 @@
          newXBoundary2 = stageLayouts[0].xsize << 7;
          newYBoundary2 = stageLayouts[0].ysize << 7;
  
@@ -3218,7 +3220,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
          byte fileBuffer = 0;
          for (int y = 0; y < stageLayouts[0].ysize; ++y) {
-@@ -728,6 +920,9 @@
+@@ -728,6 +922,9 @@
  }
  void LoadStageBackground()
  {
@@ -3228,7 +3230,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      for (int i = 0; i < LAYER_COUNT; ++i) {
          stageLayouts[i].type               = LAYER_NOSCROLL;
          stageLayouts[i].deformationOffset  = 0;
-@@ -757,6 +952,14 @@
+@@ -757,6 +954,14 @@
  
              FileRead(&hParallax.deform[i], 1);
          }
@@ -3243,7 +3245,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
          FileRead(&vParallax.entryCount, 1);
          for (int i = 0; i < vParallax.entryCount; ++i) {
-@@ -788,9 +991,16 @@
+@@ -788,9 +993,16 @@
              stageLayouts[i].scrollSpeed = fileBuffer << 10;
              stageLayouts[i].scrollPos   = 0;
  
@@ -3260,7 +3262,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
              // Read Line Scroll
              byte buf[3];
-@@ -831,6 +1041,18 @@
+@@ -831,6 +1043,18 @@
  }
  void LoadStageChunks()
  {
@@ -3279,7 +3281,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      FileInfo info;
      byte entry[3];
  
-@@ -860,6 +1082,16 @@
+@@ -860,6 +1084,16 @@
  }
  void LoadStageCollisions()
  {
@@ -3296,7 +3298,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      FileInfo info;
      if (LoadStageFile("CollisionMasks.bin", stageListPosition, &info)) {
  
-@@ -1082,6 +1314,7 @@
+@@ -1082,6 +1316,7 @@
              } while (c != 256);
          }
  
@@ -3304,7 +3306,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
          ReadGifPictureData(width, height, interlaced, tilesetGFXData, 0);
  
          byte transparent = tilesetGFXData[0];
-@@ -1089,6 +1322,7 @@
+@@ -1089,6 +1324,7 @@
              if (tilesetGFXData[i] == transparent)
                  tilesetGFXData[i] = 0;
          }
@@ -3312,7 +3314,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
          CloseFile();
      }
-@@ -1114,6 +1348,7 @@
+@@ -1114,6 +1350,7 @@
              SetPaletteEntry(-1, c, clr[0], clr[1], clr[2]);
          }
  
@@ -3320,7 +3322,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
          byte *gfxData = tilesetGFXData;
          byte buf[3];
          while (true) {
-@@ -1138,6 +1373,7 @@
+@@ -1138,6 +1375,7 @@
              if (tilesetGFXData[i] == transparent)
                  tilesetGFXData[i] = 0;
          }
@@ -3328,7 +3330,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
          CloseFile();
      }
-@@ -1214,6 +1450,8 @@
+@@ -1214,6 +1452,8 @@
      }
  }
  

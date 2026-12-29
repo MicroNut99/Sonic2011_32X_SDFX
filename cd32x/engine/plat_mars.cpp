@@ -331,8 +331,24 @@ static void sgb_pause()
 }
 static void comm_idle();
 static bool genesisOff = true; /* REV R4B: the Genesis display may be off (command 52; at power-on the boot loader's) */
+#if defined(SCD_SDFX)
+/* SDFX R7: the colour the screen keeps while a scene loads - the colour the last scene faded to (engine/Scene.cpp
+   scdLoadRGB: black, or the time warp's white), as a Genesis colour. The owner's videos of 28 Dec 2026: a time warp
+   went white, cut to black for the load and cut back to white; the 2011 game stays white. 0 = black, as before. */
+extern unsigned char scdLoadRGB[3];
+static unsigned short load_colour() __attribute__((noinline));
+static unsigned short load_colour()
+{
+    return sgb_md_color((uint16_t)((scdLoadRGB[0] >> 3) << 11 | (scdLoadRGB[1] >> 2) << 5 | scdLoadRGB[2] >> 3));
+}
+#else
+#define load_colour() 0
+#endif
+static int sgb_cmd(unsigned short op, unsigned int arg) __attribute__((noinline));
 static int sgb_cmd(unsigned short op, unsigned int arg) /* SH2 command 68 -> reply (COMM12) */
 {
+    if (op == 1)
+        op = (unsigned short)(op | load_colour() << 4); /* R7: an act starts in that colour (c_planes) */
     comm_idle(); /* REV R4: the pad request answered first */
     SC_COMM2    = op;
     SC_COMM8_32 = arg;
@@ -340,6 +356,7 @@ static int sgb_cmd(unsigned short op, unsigned int arg) /* SH2 command 68 -> rep
     SC_COMM0    = 68;
     for (unsigned int n = 0; n < 2000000u && SC_COMM0 != 0; ++n) sgb_pause();
     int r = SC_COMM12;
+    op &= 15; /* (SDFX R7: an act's start carries its first colour in the bits above) */
     if ((op == 1 && r == 1) || op == 2)
         genesisOff = false; /* REV R4B: both leave the Genesis display on (cd32x/sub_main.c) */
     return r;
@@ -668,9 +685,12 @@ static void planes_off(int show = PLANES_OFF_PICTURE)
         splash_show(); /* REV R4B: in front of the planes, before they go */
     planesOn = false;
     menuOn   = false;
-    sgb_cmd(2, 0); /* the listener's own picture back (text, for the loading lines) */
+    const unsigned short hold = load_colour();
+    sgb_cmd(2, hold); /* the listener's own picture back (text, for the loading lines); R7: or one colour everywhere */
     SC_COMM4 = 0;  /* REV R4: the last record id - the Sub-CPU took it for a start-up fault ("SH2 NEVER EVEN REACHED") */
-    if (splashUp || show == PLANES_OFF_BLACK) {
+    if (hold)
+        ; /* (R7: the Genesis stays on - it is what shows the colour) */
+    else if (splashUp || show == PLANES_OFF_BLACK) {
         sub_cmd(52, 0); /* REV R4B: the Genesis display off - its loading lines are not seen */
         genesisOff = true;
     }
