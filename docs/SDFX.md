@@ -268,3 +268,32 @@ player (`engine/Video.cpp` logs and skips). The opening and the endings are `.og
 it. The plan when it is taken up: a stream converted at build time and played from the card with commands 38 / 46,
 240 x 150 unstretched, 620 kbps or less, the sound 0.3 s early - the settings the owner found on his console with
 another port's player.
+
+## R13 (29 Dec 2026): special stage 1's sky - no flash of the other colour
+
+The owner's list, 29 Dec: "3. special stage backgrounds. same as footage". **Read off all 60 frames a second of the
+2011 footage and of two console videos (28 Dec 17:00 and 19:06): the sky's colour cycle has the right length (about
+192 frames, red and blue 96 each), but on the console the whole sky stood in the other colour for 4-9 frames in the
+middle of every phase - blue in the middle of red, red in the middle of blue. The 2011 game never does.** The emulator
+showed the same, frame for frame.
+
+What the game does (the host model, the palette calls logged a frame at a time): the swirl is 16 pictures, a new one
+every 6 frames, and every 96 frames - at the swirl's brightest - it switches the whole screen's palette between banks 0
+and 1 in the same frame as a picture change. A picture in the other bank is the other colour.
+
+Three things kept the picture and its colours apart:
+
+- the colours in a record were the picture before's: `pm_colours` made them after the record was sent. `sky_gen` makes
+  them before it, from this frame's palette (as `ttl_gen` for the title);
+- the colours went into the VDP in the next blank, the picture when its 240 cells were loaded: five blanks later, and a
+  request or two behind when the SH2 is quick. Now the sky's colours (CRAM 1-47) are marked 0x40 in the record,
+  `sgb_vblank` keeps them (`sky_pend`: the palette as of that record), `sd_step` files the palette under the picture
+  that frame asked for, and writes it in the blank it switches plane B to that picture - which waits for it;
+- the stage's first two records are black: the game's fade from black starts a frame in, and with the colours now on
+  time the sky stood at full brightness for six frames while the 32X's part was still dark.
+
+**A change that seems to do nothing is first checked for being in the build at all**: the first two tries marked the
+colours in the wrong function (a text replace that found the forward declaration), and three builds were measured
+before the Genesis's CRAM was dumped and showed it.
+
+Still to compare against the footage: the sky's scroll when Sonic turns, stages 2-8, the fade in and out.

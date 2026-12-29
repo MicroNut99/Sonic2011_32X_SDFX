@@ -1908,6 +1908,9 @@ static void floor_hw_begin() /* (pm_begin) a special stage: the chip's floor */
     flrTitle = stage == 9;
     flrYSent = (int)0x80000000; /* (none sent yet) */
     skyStage = (short)stage, skyRA = skyRB = 0, skyVA = skyVB = 0;
+#if defined(SCD_SDFX)
+    TTG->ban = 0; /* R13: (a special stage: the sky's records so far - sky_gen) */
+#endif
     if (flrTitle) {             /* REV R5F: the water at rest, the planet at its start; the 68000 gets them first time */
         for (int k = 0; k < 14; ++k) ttlStrip[k] = 0;
         ttlPY = -16, ttlPYSent = 0x7FFF, ttlV32 = 0;
@@ -2364,8 +2367,42 @@ static void pm_behind_init() /* (floor_hw_begin) the colours of the stage's line
             }
     }
 }
+#if defined(SCD_SDFX)
+/* R13: the special stage's Genesis colours for this picture's record, from this frame's palette (as ttl_gen for the
+   title). pm_colours made them after the record was sent: a record carried the colours of the picture before - where
+   the game changes the swirl's picture and the palette in one frame, the new picture stood in the old colours. */
+static void sky_gen() __attribute__((noinline));
+static void sky_gen()
+{
+    const unsigned short *pal  = fullPalette[gfxLineBuffer[0]];
+    const unsigned short *fpal = fullPalette[gfxLineBuffer[(SCREEN_YSIZE / 2) + 12]];
+    const int a = pmFadeA > 0xFF ? 0xFF : pmFadeA, ia = 0xFF - a;
+    const int fr = (pmFadeR & 0xFF) >> 3, fg = (pmFadeG & 0xFF) >> 3, fb = (pmFadeB & 0xFF) >> 3;
+    if (TTG->ban < 2) { /* the stage's first two pictures: black - the game's fade from black starts a frame in, and
+                           the sky stood at full brightness for six frames while the 32X's part was still dark */
+        ++TTG->ban;
+        for (int k = 1; k < 64; ++k) flrGen[k] = 0;
+        return;
+    }
+    for (int k = 1; k < 64; ++k) {
+        if (!(k & 15))
+            continue;
+        const unsigned int c = (k >= 48 ? fpal : pal)[flrIdx[k]];
+        int r = (int)(c >> 11), g = (int)((c >> 6) & 31), b = (int)(c & 31);
+        if (a > 0) {
+            r = (ia * r >> 8) + (a * fr >> 8);
+            g = (ia * g >> 8) + (a * fg >> 8);
+            b = (ia * b >> 8) + (a * fb >> 8);
+        }
+        flrGen[k] = (unsigned short)((b >> 2) << 9 | (g >> 2) << 5 | (r >> 2) << 1);
+    }
+}
+#endif
 static void sky_hw_record()
 {
+#if defined(SCD_SDFX)
+    sky_gen();
+#endif
     volatile unsigned short *w = SC_FB;
     const int ra = skyRA > 0 ? skyRA : 1, rb = skyRB > 0 ? skyRB : 1;
     const int len = 6 + 2 * ra + 2 * rb + 1 + 2 * 64; /* (at most) */
@@ -2387,7 +2424,11 @@ static void sky_hw_record()
     int at = n++, c = 0;
     for (int k = 0; k < 64; ++k)
         if (flrGen[k] != flrSent[k]) {
+#if defined(SCD_SDFX) /* R13: special stage 1's swirl - its colours go with its picture (sonic_sd.c sd_step) */
+            w[n++] = (unsigned short)(skyStage == 1 && k < 48 ? 0x40 | k : k);
+#else
             w[n++] = (unsigned short)k;
+#endif
             w[n++] = flrGen[k];
             c++;
         }

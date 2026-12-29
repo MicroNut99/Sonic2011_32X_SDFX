@@ -1920,6 +1920,20 @@ sgb_vblank:
         lea     SGB_NCRAM,a1            /* SONIC REV R4D: and into the normal colours' shadow */
         bra.b   5f
 4:      move.w  (a0)+,d0                /* CRAM index 0-63 */
+        .ifdef  SDFX_SKY_PEND
+        btst    #6,d0                   /* SDFX R13: 0x40 | index - a colour of special stage 1's swirl: kept for the
+                                           blank its picture is shown in (sonic_sd.c sd_step) */
+        beq.b   8f
+        andi.w  #0x3F,d0
+        add.w   d0,d0
+        move.l  a1,-(sp)
+        lea     sky_pend,a1
+        move.w  (a0)+,0(a1,d0.w)
+        move.l  (sp)+,a1
+        move.w  #1,sky_pendf
+        bra.b   5f
+8:
+        .endif
         add.w   d0,d0
         move.w  d0,d2
         andi.w  #0x7E,d2

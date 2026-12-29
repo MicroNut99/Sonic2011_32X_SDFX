@@ -58,6 +58,7 @@ extern void md_set_palette(const void *src, int first, int count);
 #define MARS_BANK (*(vu16 *)0xA15104)
 #define VDP_CTRL (*(vu16 *)0xC00004)
 #define VDP_CTRLL (*(vu32 *)0xC00004)
+#define VDP_DATA (*(vu16 *)0xC00000)
 #define VDP_DATAL (*(vu32 *)0xC00000)
 
 #define ED_DATA   (*(vu8  *)0xA130D1)
@@ -863,6 +864,29 @@ static void c_tiles(void)
 uint16_t sd_sky SD_DATA = 0;            /* the sky is on (crt0.s: sd_step is called then) */
 static uint8_t  sky_swirl = 0, sky_show = 0, sky_ready = 0, sky_buf = 0;
 static int8_t   sky_want = -1, sky_staged = -1, sky_cur = -1, sky_dk = 0;
+/* R13: the swirl's picture and its colours change in the same blank.  Twice a colour cycle, at its brightest, the game
+   changes the picture and the palette in one frame (the new picture in the old palette is the other colour).  The
+   colours went to the VDP in the next blank, the picture when its 240 cells were loaded - five blanks and more later,
+   and a picture or two behind when the SH2 is quick: for 4-9 frames the whole sky stood in the other colour, red in the
+   middle of blue, blue in the middle of red; on the console and in the emulator alike, never in the 2011 game (read
+   off all 60 frames a second of both).  Now the SH2 marks the sky's colours (CRAM 1-47) 0x40 in its record; crt0.s
+   sgb_vblank keeps them in sky_pend (all of them: the palette as of that record); after each record the palette is
+   filed under the picture that frame asked for (the request comes first, the record at the frame's end), and goes to
+   the VDP in the blank that picture is switched to - which waits for it. */
+uint16_t sky_pend[64] SD_DATA = { 0 };
+uint16_t sky_pendf SD_DATA = 0;
+static uint16_t sky_pcol[16][48] SD_DATA = { { 0 } };
+static uint16_t sky_pseq[16] SD_DATA = { 0 };
+static uint16_t sky_seq SD_DATA = 0, sky_wseq SD_DATA = 0, sky_sseq SD_DATA = 0, sky_lrec SD_DATA = 0, sky_rtick SD_DATA = 0;
+static uint8_t  sky_cnow SD_DATA = 0;
+static void sky_cram(const uint16_t *c) SD_ATTR;
+static void sky_cram(const uint16_t *c)
+{
+    uint16_t k;
+    VDP_CTRL = 0x8F02;
+    VDP_CTRLL = 0xC0020000UL;
+    for (k = 1; k < 48; k++) VDP_DATA = c[k];
+}
 static int16_t  sky_drem = -1, sky_doff = 0;
 static uint16_t sky_pieces[2] SD_DATA = { 0, 0 };
 static uint16_t sky_piece[2][4][3] SD_DATA = { { { 0 } } };
@@ -969,6 +993,8 @@ static int sky_begin(uint16_t stage)
     for (i = 0; i < 32; i++)
         VDP_DATAL = 0;
     sky_want = sky_staged = sky_cur = -1;
+    { uint16_t k; for (k = 0; k < 64; k++) sky_pend[k] = 0; for (k = 0; k < 16; k++) sky_pseq[k] = 0;
+      sky_pendf = 0; sky_cnow = 0; sky_seq = 1; sky_wseq = sky_sseq = 0; sky_lrec = SGB_LAST; }
     sky_buf = 0; sky_ready = 0; sky_dk = 0; sky_drem = -1; sky_doff = 0;
     if (stage == 9)
         VDP_CTRL = 0x9200;              /* R12: the title - no window (a sky's rows 15-27): plane A whole, the emblem's */
@@ -995,8 +1021,12 @@ static void c_floor(void)
         }
     }
     else if (op == 8) {
-        if (sd_sky && sky_swirl)
-            sky_want = (int8_t)(COMM8L & 15);
+        if (sd_sky && sky_swirl) {
+            const int8_t w = (int8_t)(COMM8L & 15);
+            if (w != sky_want)
+                sky_wseq = sky_seq;     /* (R13: its colours are the next record's) */
+            sky_want = w;
+        }
     }
     else if (op == 6)
         COMM8L = (sd_sky && hi >= 1 && hi <= 47) ? sky_pidx[hi] : 0;
@@ -1010,11 +1040,35 @@ static void c_floor(void)
 void sd_step(void)
 {
     uint16_t v, tick = (uint16_t)sd_ticks;
-    if (!sd_sky || !sky_swirl)
+    if (!sd_sky)
         return;
     v = *(vu8 *)0xC00008;
+    if (!sky_swirl) {
+        if (sky_pendf && v >= 0xE0 && v <= 0xE8)
+            sky_pendf = 0, sky_cram(sky_pend);
+        return;
+    }
+    if (SGB_LAST != sky_lrec && SGB_READY == 0) {       /* a record went into the VDP: the palette of its picture */
+        uint16_t k;
+        sky_lrec = SGB_LAST;
+        if (sky_want >= 0) {
+            uint16_t *d = sky_pcol[sky_want];
+            for (k = 1; k < 48; k++) d[k] = sky_pend[k];
+            sky_pseq[sky_want] = ++sky_seq;
+            if (sky_want == sky_cur && sky_pendf)       /* (the picture shown: its colours in the next blank) */
+                sky_cnow = 1;
+        }
+        sky_pendf = 0;
+    }
+    if (sky_cnow && sky_cur >= 0 && v >= 0xE0 && v <= 0xE8)
+        sky_cnow = 0, sky_cram(sky_pcol[sky_cur]);
     if (sky_ready) {                    /* the new picture is in the hidden buffer: plane B shows it from a blank on */
-        if (tick != sky_tick && (v >= 0xE0 || v < 4)) {
+        /* (R13: with its colours - or after 20 blanks, should no record come) */
+        const uint8_t have = (uint8_t)((int16_t)(sky_pseq[sky_staged] - sky_sseq) > 0);
+        if (tick != sky_tick && v >= 0xE0 && v <= 0xE8 && (have || (uint16_t)(tick - sky_rtick) > 20)) {
+            if (have)
+                sky_cram(sky_pcol[sky_staged]);
+            sky_cnow = 0;
             sky_buf ^= 1;
             VDP_CTRL = sky_buf ? 0x8405 : 0x8407;   /* plane B 0xA000 / 0xE000 */
             sky_cur = sky_staged;
@@ -1026,6 +1080,8 @@ void sd_step(void)
         if (sky_want < 0 || sky_want == sky_cur)
             return;
         sky_staged = sky_want;
+        sky_sseq = sky_wseq;
+        sky_rtick = tick;
         sky_dk = 0; sky_doff = 0;
         sky_drem = (int16_t)sky_piece[sky_buf ^ 1][0][2];
     }

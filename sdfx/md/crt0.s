@@ -423,6 +423,7 @@ md_put_str:
         rts
 
 | ---- the Genesis planes: cd32x/kobo/hw_md.s sgb_poll ... sgb_runs (Makefile)
+        .set    SDFX_SKY_PEND,1         /* R13: hw_md.s sgb_vblank - the swirl's colours wait for its picture */
         .include "sgb_gen.inc"
 
         .align  4
