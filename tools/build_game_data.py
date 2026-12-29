@@ -312,7 +312,7 @@ def native_blobs(data, scenes, addr, engine_dir, tmp, jobs, symdir=None):
             sys.exit("--native: no %s (build the engine first: tools/build_native.sh, make ... build_engine/engine.elf)" % f)
     total = engine_sum(ebin)
     ii = os.path.join(tmp, "Script_aot.ii")
-    subprocess.run([SH_CXX, "-E", "-P", "-std=c++17", "-DSONICCD32X", "-DSCD32X_SH2", "-DSCD_PLANES=1", "-DSCD_AOT_EXTRACT", "-m2",
+    subprocess.run([SH_CXX, "-E", "-P", "-std=c++17", "-DSONICCD32X", "-DSCD32X_SH2", "-DSCD_PLANES=1", "-DSCD_AOT_EXTRACT"] + os.environ.get("SCD_BLOB_DEFS", "").split() + ["-m2",
                     "-mb", "-I" + os.path.join(ROOT, "cd32x", "kobo", "sh2"), os.path.join(ROOT, "engine", "Script.cpp"), "-o", ii],
                    check=True)
 

@@ -344,3 +344,38 @@ Emulator, R14 -> R15: the static 255 -> 218 frames, 51 -> 58 new pictures a seco
 **R13 on the console, the rest** (videos of 29 Dec 11:42, 11:48, 11:50): the title 30 new pictures a second, steady
 (two gaps of 3 frames in 16 s, all others 2; the emulator had said 38); special stage 1's sky, 24 s, no flash of the
 other colour.
+
+## R16 (29 Dec 2026): the Time Attack menu at 30 pictures a second
+
+The owner, 29 Dec 12:32: "The Time Attack Menu needs serious work. ... The tiles in the windows should move smoothly.
+30 fps". It had 4 new pictures a second. A frame of it is about 170 draw calls, 62 of them below the screen; from one
+frame to the next the art in seven windows (64 x 67 each) and two strips move.
+
+- **Kept pictures** (`KeepPic`, `kp_*`): each frame buffer keeps the list of its picture's calls (`KP_AT`). A call that
+  is in the old list is left out, or drawn again only where something under it changed; a changed one is drawn only
+  where no solid call after it covers it.
+- **The second SH2 draws, the first goes on**: the first only writes the calls down (`kp_draw`); the second reads the
+  list as it grows (`kp_slave`) while the first runs the game's next frame. The picture is shown when the second is
+  through (`held`, `kp_held`). What the second reads must not change from frame to frame: no `pmSkip`, `pmPend`,
+  palette - rectangles' colours are looked up by the first.
+- **Frames that are not shown draw nothing**: the scenes' native scripts pass over their draw instructions
+  (`SCD_DRAW_SKIP`, `scdDrawSkip`). The game's logic alone took more than a vertical blank, so ten pictures in a row
+  were always skipped.
+- **When nearly everything moves** (the panels slide in): the whole picture, each call only where it is seen
+  (`kp_whole`).
+- Anything the list cannot hold (scaled or turned sprites, flat faces, tile layers): the frame as before.
+
+What cost the most on the way, each found in the profile: 8 places for "has this sprite a see-through pixel" when the
+menu needs about 20 (scanned again every picture); the cursor's hollow frame read over a whole window; a strip that
+moved one line put back over its whole old place, windows and all, instead of where it was seen.
+
+Emulator (console timing): **4 -> 30 new pictures a second, one every second frame without a gap** in the steady menu;
+panels sliding 5-9 -> 10-30; the first slide in after the load 8-15.
+
+**The check** (`tools/kept_check.py`): every shown picture drawn again on the PC from its own list and compared: cursor
+moves, two zones opened (the locks poked away), acts turned, back - 433 pictures, no wrong pixel. Also run: the other
+scenes of list 0, a time warp, the demo loop, 0 traps.
+
+**R14 on the console** (the owner's videos of 29 Dec 12:07-12:21; R14 by its main menu and the warp's blue white): the
+title 29.9 new pictures a second, one gap of 3 frames in each 6 s measured; the main menu 20-32; special stage 2's sky
+20, evenly.

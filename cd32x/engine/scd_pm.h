@@ -104,7 +104,12 @@ static int pmFadeR = 0, pmFadeG = 0, pmFadeB = 0, pmFadeA = 0; /* this frame's f
 static unsigned int pmPalGen = 1;            /* the palette's version: the nearest-colour cache is for it */
 /* a whole-screen rectangle with alpha waits: drawn (dithered) if anything is drawn after it, the frame's fade (the
    colours) if it is the frame's last - the engine's fade is DrawStageGFX's last call */
+#ifdef PM_MENU_T
+bool scdPmPend = false; /* (SDFX R16: the scripts' too - engine/plat.hpp) */
+#define pmPend scdPmPend
+#else
 static bool pmPend = false;
+#endif
 static int pmPendR = 0, pmPendG = 0, pmPendB = 0, pmPendA = 0;
 static void pm_pending_draw();
 #define PM_FLUSH()             \
@@ -681,6 +686,10 @@ static void pm_pending_draw() /* the waiting whole-screen rectangle, dithered: s
     pmPend = false;
     if (pmSkip)
         return;
+#ifdef PM_MENU_T
+    if (!PM_MENU_T())
+        kp_unsafe(); /* SDFX R16 */
+#endif
     unsigned char c  = (unsigned char)pm_nearest(pmPendR, pmPendG, pmPendB);
     int a16          = pm_alpha16(pmPendA);
     unsigned int off = 0;
@@ -952,6 +961,10 @@ static void pm_face(void *v, unsigned int colour) /* DrawFace */
         alpha = 0xFF;
     if (pm_face_off(verts))
         return;
+#ifdef PM_MENU_T
+    if (!PM_MENU_T())
+        kp_unsafe(); /* SDFX R16 */
+#endif
     int vA, vB, vC, vD;
     pm_face_order(verts, &vA, &vB, &vC, &vD);
     int faceTop = verts[vA].y, faceBottom = verts[vD].y;
@@ -1116,6 +1129,10 @@ static void pm_tex_face(void *v, int sheetID) /* DrawTexturedFace */
     Vertex *verts = (Vertex *)v;
     if (pm_face_off(verts))
         return;
+#ifdef PM_MENU_T
+    if (kp_texface(verts, sheetID))
+        return; /* SDFX R16 */
+#endif
     int vA, vB, vC, vD;
     pm_face_order(verts, &vA, &vB, &vC, &vD);
     int faceTop = verts[vA].y, faceBottom = verts[vD].y;

@@ -415,6 +415,54 @@ static bool pm_menu_face(PmFaceJob *j, int top, int bottom);
 static bool pm_menu_face_fast(const Vertex *v, int vA, int vB, int vC, int vD, int top, int bottom, unsigned int rgb);
 #define MNB ((MenuBg *)(void *)((unsigned char *)sprites.draw + 64))
 #define PM_MENU_T() (MNB->on ? MNB->map + 0x100 : (const unsigned char *)0)
+/* R16 (the owner, 29 Dec: "The Time Attack Menu needs serious work ... The tiles in the windows should move smoothly.
+   30 fps" - it had 4 pictures a second): KEPT PICTURES for the other scenes the 32X draws. That menu is 170 draw calls
+   a frame, and from one frame to the next its seven windows and two strips change. As R14's menu without its wedges:
+   each frame buffer keeps the list of its picture's calls (KP_AT, the pool's spare end); a frame's call that is in it
+   is left out - or, where it lies on a place this frame changed, drawn again there only -, a changed one is drawn, but
+   not where a solid call of the old list will lie over it, and the calls before it are drawn again where it was. The
+   list may gain and lose calls (looked for a few places on and back). The first SH2 only writes the calls down; the
+   second reads the list as it grows and does all of the drawing, while the first goes on with the game's next frame -
+   the picture is shown when the second is through (pm_present: held). Turned, scaled and textured draws other than an
+   upright 1:1 rectangle, flat faces and tile layers: the frame whole, as before. */
+#define KP_AT 0x1EB00
+#define KP_MAX 128
+#define KP_TMAX 28
+#define KP_OPQ 28
+#define KP_HD ((volatile unsigned short *)(0x24000000 + KP_AT)) /* gen, calls, which list */
+#define KP_LIST(l) ((volatile unsigned int *)(0x24000000 + KP_AT + 32 + (l) * KP_MAX * 16)) /* a call: x | y, w | h, two words more, what (4 longs) */
+struct KeepPic {
+    unsigned short gen, n, j, oldn;
+    unsigned char store, use, fast, unsafe, bad, cool, list, ins, all, tn, fn, opqNext;
+    unsigned char own, back; /* (kp_whole) the solid calls are this frame's own; places put back this frame */
+    unsigned char busy, closed, held; /* the second SH2 draws this picture; its list is complete; the display waits for it */
+    unsigned char pchk, rn, en; /* the palette looked at this frame; the next places in rk, ek */
+    unsigned int pal, rk[8];    /* rectangles' colours: rgb << 8 | the palette's nearest, for the palette of this sum */
+    unsigned int ek[4][2];      /* parts of sprites with nothing in them (the cursor's frame over a window) */
+    unsigned int sol[4], solN[4]; /* the old list's solid calls, a bit each; the new one's */
+    short opqSheet, opqRows;    /* the sheet looked at last: its first rows with no see-through pixel */
+    unsigned int opqA[KP_OPQ];  /* sprites looked at: x, y, width */
+    unsigned short opqB[KP_OPQ]; /* height, sheet, solid or not */
+    short t[KP_TMAX][4];        /* the places changed so far: x0, y0, x1, y1 */
+    short f[KP_TMAX][4];        /* the parts to draw of the call in hand */
+};
+typedef char kp_fits[sizeof(KeepPic) <= 768 ? 1 : -1];
+#define KPS ((KeepPic *)(void *)((unsigned char *)&sprites + 256))
+#define KPU ((volatile KeepPic *)((unsigned long)KPS | 0x20000000)) /* past the cache: what the two SH2s tell each other */
+static bool kp_join(unsigned int vbls);
+static void kp_unsafe() __attribute__((noinline));
+static void kp_unsafe() /* something the list cannot hold is drawn: what is in it first, then the rest directly */
+{
+    KeepPic *k = KPS;
+    if (k->use) {
+        k->use = 0;
+        kp_join(30);
+        k->unsafe = 1;
+        if (k->fast)
+            k->bad = 1; /* (calls were left out already: the frame again, whole) */
+    }
+}
+static bool kp_texface(const Vertex *v, int sheetID);
 static int pm_menu_w(unsigned int rgb) __attribute__((noinline));
 static int pm_menu_w(unsigned int rgb)
 {
@@ -1668,6 +1716,7 @@ static bool ssx_sky(const TileLayer *layer, int rowEnd); /* SONIC CD32X FPGA (sc
 #define PM_SKY_HOOK(layer, rowEnd) ssx_sky((layer), (rowEnd))
 #endif
 /* #define PM_DEFER 1 */ /* R8: below - written and run in the emulator, NOT in the R8 build: it balanced the two SH2s on the title (41 % / 46 % of their time in sprite rows, from 49 % / 35 %) and the picture still took 6 vertical blanks */
+unsigned char scdDrawSkip = 0; /* SDFX R16 (engine/plat.hpp) */
 #include "scd_pm.h"
 #ifdef PM_DEFER
 /* R8: THE TITLE'S SPRITES ON BOTH SH2s (the owner, 28 Dec: "work on the speed and accuracy of the main title animation.
@@ -1747,6 +1796,8 @@ void scd_pm_clear(int index)
 #if defined(SCD_SDFX)
     if (!floorHW && MNB->on)
         return; /* R14: (the menus' faces cover the screen) */
+    if (!floorHW && !pmSkip)
+        kp_unsafe();
 #endif
     pm_clear(index);
 }
@@ -1790,6 +1841,8 @@ static void menu_bg_roll() __attribute__((noinline));
 static void menu_bg_roll() /* a frame's end: the next one's way */
 {
     MenuBg *m = MNB;
+    if (scdDrawSkip) /* R16: a frame that was not drawn: its scripts' draws did not come here - nothing is known new */
+        m->seen = m->on ? 2 : 0, m->foreign = 0;
     if (m->seen >= 2 && !m->foreign && !m->map && !m->tried) {
         m->tried = 1;
         comm_idle();
@@ -2271,6 +2324,650 @@ static bool menu_bg_check() /* (pm_present, a drawn frame, before the swap) true
     return false;
 }
 #endif
+#if defined(SCD_SDFX)
+/* ---------------------------------------------------------------- R16: kept pictures (above: KeepPic) */
+struct KpCopy {
+    const unsigned char *s;
+    int rowBytes, w, h;
+    unsigned int off;
+};
+static void kp_copy_part(const KpCopy *j, int part, int parts) /* solid pixels, 1:1 */
+{
+    const unsigned char *s0 = j->s + part * j->rowBytes;
+    unsigned int off0       = j->off + (unsigned int)(part * PM_STRIDE);
+    const int step = parts * j->rowBytes;
+    for (int r = part; r < j->h; r += parts, s0 += step, off0 += (unsigned int)(parts * PM_STRIDE)) {
+        const unsigned char *s = s0;
+        unsigned int off       = off0;
+        int n                  = j->w;
+        if (off & 1) {
+            PM_O8(off, *s);
+            ++off, ++s, --n;
+        }
+        volatile unsigned short *d = &PM_FB16[off >> 1];
+        if (!((unsigned long)s & 1)) {
+            if (((unsigned long)s & 2) && n >= 2)
+                *d++ = *(const unsigned short *)s, s += 2, n -= 2;
+            if (!((unsigned long)d & 2))
+                for (; n >= 4; n -= 4, s += 4, d += 2) *(volatile unsigned int *)d = *(const unsigned int *)s;
+            else
+                for (; n >= 4; n -= 4, s += 4, d += 2) {
+                    const unsigned int v = *(const unsigned int *)s;
+                    d[0] = (unsigned short)(v >> 16), d[1] = (unsigned short)v;
+                }
+            if (n >= 2)
+                *d++ = *(const unsigned short *)s, s += 2, n -= 2;
+        }
+        else {
+            unsigned int c = *s++;
+            if (((unsigned long)s & 2) && n >= 2) {
+                const unsigned int v = *(const unsigned short *)s;
+                *d++ = (unsigned short)(c << 8 | v >> 8), c = v & 0xFF, s += 2, n -= 2;
+            }
+            if (!((unsigned long)d & 2))
+                for (; n >= 4; n -= 4, s += 4, d += 2) {
+                    const unsigned int v              = *(const unsigned int *)s;
+                    *(volatile unsigned int *)d = c << 24 | v >> 8;
+                    c                                 = v;
+                }
+            else
+                for (; n >= 4; n -= 4, s += 4, d += 2) {
+                    const unsigned int v = *(const unsigned int *)s;
+                    d[0] = (unsigned short)(c << 8 | v >> 24), d[1] = (unsigned short)(v >> 8);
+                    c = v;
+                }
+            c &= 0xFF;
+            if (n >= 2) {
+                const unsigned int v = *(const unsigned short *)s;
+                *d++ = (unsigned short)(c << 8 | v >> 8), c = v & 0xFF, s += 2, n -= 2;
+            }
+            --s;
+        }
+        if (n)
+            PM_O8((unsigned int)((unsigned long)d - (unsigned long)PM_FB16), *s);
+    }
+}
+static inline unsigned int kp_row(unsigned int off, const unsigned char *s, int n) /* 0: nothing in it. pm_sprite_row, left to right, four pixels at a time */
+{
+    unsigned int any = 0;
+    if (off & 1) {
+        if (*s)
+            PM_O8(off, *s), any = 1;
+        ++s, ++off, --n;
+    }
+    volatile unsigned short *d = &PM_OV16[off >> 1];
+    if (!((unsigned long)s & 1)) {
+        if (((unsigned long)s & 2) && n >= 2) {
+            const unsigned int w = *(const unsigned short *)s;
+            if (w)
+                *d = (unsigned short)w, any = 1;
+            ++d, s += 2, n -= 2;
+        }
+        for (; n >= 4; n -= 4, s += 4, d += 2) {
+            const unsigned int v = *(const unsigned int *)s;
+            if (v)
+                any = 1, d[0] = (unsigned short)(v >> 16), d[1] = (unsigned short)v;
+        }
+    }
+    else if (n >= 8) {
+        unsigned int c = *s++;
+        if ((unsigned long)s & 2) {
+            const unsigned int w = *(const unsigned short *)s;
+            const unsigned int o = c << 8 | w >> 8;
+            any |= o;
+            *d++ = (unsigned short)o, c = w & 0xFF, s += 2, n -= 2;
+        }
+        for (; n >= 4; n -= 4, s += 4, d += 2) {
+            const unsigned int v = *(const unsigned int *)s, o = c << 24 | v >> 8;
+            c                    = v;
+            if (o)
+                any = 1, d[0] = (unsigned short)(o >> 16), d[1] = (unsigned short)o;
+        }
+        --s;
+    }
+    for (; n >= 2; n -= 2, s += 2) {
+        const unsigned int o = (unsigned int)(s[0] << 8 | s[1]);
+        any |= o;
+        *d++ = (unsigned short)o;
+    }
+    if (n && *s)
+        PM_O8((unsigned int)((unsigned long)d - (unsigned long)PM_OV16), *s), any = 1;
+    return any;
+}
+static int kp_sheet_rows(int sheetID) /* the sheet's first rows that have no see-through pixel */
+{
+    KeepPic *k = KPS;
+    if (k->opqSheet != sheetID) {
+        const GFXSurface *sf   = &gfxSurface[sheetID];
+        const unsigned int *p = (const unsigned int *)(const void *)&PM_GFX[sf->dataPosition];
+        int y                  = 0;
+        if (!((unsigned long)p & 3) && !(sf->width & 3))
+            for (; y < sf->height; ++y) {
+                int x = sf->width >> 2;
+                for (; x; --x) {
+                    const unsigned int v = *p++;
+                    if ((v - 0x01010101u) & ~v & 0x80808080u)
+                        break;
+                }
+                if (x)
+                    break;
+            }
+        k->opqSheet = (short)sheetID, k->opqRows = (short)y;
+    }
+    return k->opqRows;
+}
+static bool kp_solid(int sheetID, int sx, int sy, int w, int h) /* a sprite with no see-through pixel (kept: KP_OPQ) */
+{
+    KeepPic *k            = KPS;
+    if ((unsigned int)sx > 0x7FF || (unsigned int)sy > 0x7FF || (unsigned int)w > 0x3FF || (unsigned int)h > 0x1FF || sheetID > 62)
+        return false;
+    const unsigned int k0 = (unsigned int)sx << 21 | (unsigned int)sy << 10 | (unsigned int)w;
+    const unsigned int k1 = (unsigned int)h << 7 | (unsigned int)(sheetID + 1) << 1;
+    const GFXSurface *sf = &gfxSurface[sheetID];
+    bool ok              = sx >= 0 && sy >= 0 && sx + w <= sf->width && sy + h <= sf->height;
+    if (ok && k->opqSheet == sheetID && sy + h <= k->opqRows)
+        return true;
+    for (int i = 0; i < KP_OPQ; ++i)
+        if (k->opqA[i] == k0 && (k->opqB[i] & 0xFFFE) == k1)
+            return k->opqB[i] & 1;
+    for (int y = 0; y < h && ok; ++y) {
+        const unsigned char *p = &PM_GFX[sx + sf->width * (sy + y) + sf->dataPosition];
+        int x                  = w;
+        for (; x && ((unsigned long)p & 3) && *p; --x) ++p;
+        if (!((unsigned long)p & 3))
+            for (; x >= 4; x -= 4, p += 4) {
+                const unsigned int v = *(const unsigned int *)(const void *)p;
+                if ((v - 0x01010101u) & ~v & 0x80808080u)
+                    break;
+            }
+        for (; x && *p; --x) ++p;
+        ok = !x;
+    }
+    const int i   = k->opqNext;
+    k->opqNext    = (unsigned char)(i + 1 < KP_OPQ ? i + 1 : 0);
+    k->opqA[i] = k0, k->opqB[i] = (unsigned short)(k1 | (ok ? 1u : 0u));
+    return ok;
+}
+/* a recorded call, the part of it in x0, y0 - x1, y1 */
+static void kp_part(unsigned int c0, unsigned int c1, unsigned int c2, unsigned int c3, int x0, int y0, int x1, int y1)
+{
+    const int x = (short)(c0 >> 16), y = (short)c0, w = (short)(c1 >> 16), h = (short)c1;
+    if (x0 < 0)
+        x0 = 0;
+    if (y0 < 0)
+        y0 = 0;
+    if (x1 > PM_STRIDE)
+        x1 = PM_STRIDE;
+    if (y1 > PM_LINES)
+        y1 = PM_LINES;
+    if (x0 < x)
+        x0 = x;
+    if (y0 < y)
+        y0 = y;
+    if (x1 > x + w)
+        x1 = x + w;
+    if (y1 > y + h)
+        y1 = y + h;
+    if (x0 >= x1 || y0 >= y1)
+        return;
+    const int kind = (int)(c3 >> 12) & 7, sheet = (int)(c3 >> 24), alpha = (int)(c3 & 0xFF);
+    /* (the second SH2's: nothing here may read what the first changes from frame to frame - pmSkip, pmPend, the palette) */
+    const int w1 = x1 - x0, h1 = y1 - y0, a16 = pm_alpha16(alpha);
+    unsigned int off = (unsigned int)(PM_STRIDE * y0 + x0);
+    if (kind == 1) {
+        for (int r = 0; r < h1; ++r, off += PM_STRIDE)
+            if (alpha == 0xFF)
+                pm_fill_span(off, w1, (unsigned char)c2);
+            else
+                pm_dither_span(off, x0, y0 + r, w1, (unsigned char)c2, a16);
+        return;
+    }
+    int sx = (short)(c2 >> 16), sy = (short)c2;
+    const int dir = (int)(c3 >> 16) & 3;
+    sx += dir & 1 ? x + w - x1 : x0 - x;
+    sy += dir & 2 ? y + h - y1 : y0 - y;
+    const int rowBytes = gfxSurface[sheet].width;
+    const unsigned char *g = &PM_GFX[sx + rowBytes * sy + gfxSurface[sheet].dataPosition];
+    if (kind == 2 || ((c3 & 0x8000) && !dir)) { /* (no see-through pixel: no test) */
+        KpCopy j;
+        j.rowBytes = rowBytes, j.s = g, j.w = w1, j.h = h1, j.off = off;
+        kp_copy_part(&j, 0, 1);
+        return;
+    }
+    if (alpha == 0xFF && !(dir & 1)) {
+        const int step = dir ? -rowBytes : rowBytes;
+        if (dir)
+            g += rowBytes * (h1 - 1);
+        KeepPic *k            = KPS;
+        const unsigned int ka = (unsigned int)(unsigned long)g, kb = (unsigned int)w1 << 16 | (unsigned int)h1 << 2 | (unsigned int)dir;
+        for (int i = 0; i < 4; ++i)
+            if (k->ek[i][0] == ka && k->ek[i][1] == kb)
+                return;
+        unsigned int any = 0;
+        for (int r = 0; r < h1; ++r, off += PM_STRIDE, g += step) any |= kp_row(off, g, w1);
+        if (!any && w1 * h1 >= 256)
+            k->ek[k->en & 3][0] = ka, k->ek[k->en & 3][1] = kb, k->en++;
+        return;
+    }
+    if (!a16)
+        return;
+    PmSpriteJob j;
+    j.g       = g + (dir & 1 ? w1 - 1 : 0) + (dir & 2 ? rowBytes * (h1 - 1) : 0);
+    j.rowStep = dir & 2 ? -rowBytes : rowBytes;
+    j.dx      = dir & 1 ? -1 : 1;
+    j.off     = off;
+    j.width = w1, j.height = h1, j.x = x0, j.y = y0;
+    j.a16     = alpha >= 0xFF ? -1 : a16;
+    pm_sprite_part(&j, 0, 1);
+}
+static void kp_touch(int x0, int y0, int x1, int y1)
+{
+    KeepPic *k = KPS;
+    if (x0 < 0)
+        x0 = 0;
+    if (y0 < 0)
+        y0 = 0;
+    if (x0 >= x1 || y0 >= y1 || x0 >= PM_STRIDE || y0 >= PM_LINES)
+        return;
+    for (int i = 0; i < k->tn; ++i) /* (inside one that is there) */
+        if (k->t[i][0] <= x0 && k->t[i][1] <= y0 && k->t[i][2] >= x1 && k->t[i][3] >= y1)
+            return;
+    if (k->tn >= KP_TMAX) {
+        k->all = 1; /* too many: every later call whole */
+        return;
+    }
+    short *t = k->t[k->tn++];
+    t[0] = (short)x0, t[1] = (short)y0, t[2] = (short)x1, t[3] = (short)y1;
+}
+/* k->f: n places; what of them no solid call of the old list from number i on lies over (nor the rectangle c0, c1): how many */
+static int kp_seen(int n, int i, unsigned int c0, unsigned int c1) __attribute__((noinline));
+static int kp_seen(int n, int i, unsigned int c0, unsigned int c1)
+{
+    KeepPic *k                      = KPS;
+    short(*f)[4]                    = k->f;
+    const volatile unsigned int *ol = KP_LIST(k->list ^ 1 ^ k->own);
+    unsigned int a = c0, b = c1; /* (first the rectangle, if there is one: b not 0) */
+    for (--i; i < k->oldn && n;) {
+        if (b) {
+            const int ax = (short)(a >> 16), ay = (short)a, bx = ax + (short)(b >> 16), by = ay + (short)b;
+            for (int m = 0; m < n; ++m) {
+                const int x0 = f[m][0], y0 = f[m][1], x1 = f[m][2], y1 = f[m][3];
+                if (ax >= x1 || bx <= x0 || ay >= y1 || by <= y0)
+                    continue;
+                if (n + 3 > KP_TMAX)
+                    return n;
+                f[m][0] = f[n - 1][0], f[m][1] = f[n - 1][1], f[m][2] = f[n - 1][2], f[m][3] = f[n - 1][3];
+                --n, --m;
+#define KP_F(A, B, C, D) (f[n][0] = (short)(A), f[n][1] = (short)(B), f[n][2] = (short)(C), f[n][3] = (short)(D), ++n)
+                const int my = ay > y0 ? ay : y0, me = by < y1 ? by : y1;
+                /* (the new pieces are behind m: clear of this one, looked at again to no effect) */
+                if (ay > y0)
+                    KP_F(x0, y0, x1, ay);
+                if (by < y1)
+                    KP_F(x0, by, x1, y1);
+                if (ax > x0)
+                    KP_F(x0, my, ax, me);
+                if (bx < x1)
+                    KP_F(bx, my, x1, me);
+#undef KP_F
+            }
+        }
+        b = 0;
+        for (++i; i < k->oldn; ++i) { /* the next solid call */
+            const unsigned int bits = k->sol[i >> 5] << (i & 31);
+            if (!bits)
+                i |= 31;
+            else if ((int)bits < 0) {
+                a = ol[i * 4], b = ol[i * 4 + 1];
+                break;
+            }
+        }
+    }
+    return n;
+}
+static int kp_first(unsigned int c0, unsigned int c1) /* a call's rectangle, on the screen, into k->f */
+{
+    short *f    = KPS->f[0];
+    const int x = (short)(c0 >> 16), y = (short)c0, xe = x + (short)(c1 >> 16), ye = y + (short)c1;
+    f[0] = (short)(x < 0 ? 0 : x), f[1] = (short)(y < 0 ? 0 : y), f[2] = (short)(xe > PM_STRIDE ? PM_STRIDE : xe),
+    f[3] = (short)(ye > PM_LINES ? PM_LINES : ye);
+    return f[0] < f[2] && f[1] < f[3];
+}
+/* the old list's call i is gone, a solid call at c0, c1 comes for it (c1 0: none): the frame's calls so far again where it
+   was seen - where a solid call lay over it nothing is changed by its going (if that one goes too, its turn comes) */
+static void kp_back(int i, int upto, unsigned int c0, unsigned int c1)
+{
+    KeepPic *k                      = KPS;
+    const volatile unsigned int *ol = KP_LIST(k->list ^ 1) + i * 4;
+    const int n                     = kp_seen(kp_first(ol[0], ol[1]), i + 1, c0, c1);
+    k->back++;
+    for (int m = 0; m < n; ++m) {
+        const int x0 = k->f[m][0], y0 = k->f[m][1], x1 = k->f[m][2], y1 = k->f[m][3];
+        const volatile unsigned int *q = KP_LIST(k->list);
+        for (int l = 0; l < upto; ++l, q += 4) {
+            const unsigned int a = q[0];
+            if ((short)(a >> 16) >= x1 || (short)a >= y1)
+                continue;
+            const unsigned int b = q[1];
+            if ((short)(a >> 16) + (short)(b >> 16) <= x0 || (short)a + (short)b <= y0)
+                continue;
+            kp_part(a, b, q[2], q[3], x0, y0, x1, y1);
+        }
+        kp_touch(x0, y0, x1, y1);
+    }
+}
+/* the frame's call idx. -1: draw it whole; else the number of its parts in f to draw (0: it is there) */
+static int kp_call(int idx, unsigned int c0, unsigned int c1, unsigned int c2, unsigned int c3) __attribute__((noinline));
+static int kp_call(int idx, unsigned int c0, unsigned int c1, unsigned int c2, unsigned int c3)
+{
+    KeepPic *k = KPS;
+    if (!k->fast)
+        return -1;
+    const volatile unsigned int *ol = KP_LIST(k->list ^ 1);
+    const int x = (short)(c0 >> 16), y = (short)c0, xe = x + (short)(c1 >> 16), ye = y + (short)c1;
+    int j = k->j, d;
+#define KP_EQ(i) (ol[(i) * 4] == c0 && ol[(i) * 4 + 2] == c2 && ol[(i) * 4 + 1] == c1 && ol[(i) * 4 + 3] == c3)
+    bool same = false;
+    for (d = 0; d <= 8 && j + d < k->oldn; ++d)
+        if (KP_EQ(j + d)) {
+            same = true;
+            break;
+        }
+    if (same) {
+        for (int i = 0; i < d; ++i) kp_back(j + i, idx, 0, 0); /* calls that are gone */
+        k->j   = (unsigned short)(j + d + 1);
+        k->ins = 0;
+    }
+    else
+        for (d = 1; d <= k->ins && d <= j; ++d)
+            if (KP_EQ(j - d)) { /* calls came in before it: it was taken for the first of them (its place is touched) */
+                same   = true;
+                k->j   = (unsigned short)(j - d + 1);
+                k->ins = (unsigned char)(d - 1);
+                break;
+            }
+#undef KP_EQ
+    k->fn = 0;
+    if (same) {
+        if (k->all)
+            return -1;
+        for (int i = 0; i < k->tn; ++i) {
+            const short *t = k->t[i];
+            if (t[0] < xe && x < t[2] && t[1] < ye && y < t[3]) {
+                short *f = k->f[k->fn++];
+                f[0] = t[0], f[1] = t[1], f[2] = t[2], f[3] = t[3];
+            }
+        }
+        return k->fn;
+    }
+    if (j < k->oldn) {
+        const volatile unsigned int *e = ol + j * 4;
+        k->j                           = (unsigned short)(j + 1);
+        if (k->ins < 8)
+            k->ins++;
+        if (!((c3 & 0x8000) && e[0] == c0 && e[1] == c1))
+            kp_back(j, idx, c0, c3 & 0x8000 ? c1 : 0);
+    }
+    /* what of it no solid call after it (in the old list) will lie over */
+    short(*f)[4] = k->f;
+    const int n  = kp_seen(kp_first(c0, c1), k->j, 0, 0);
+    k->fn = (unsigned char)n;
+    for (int i = 0; i < n; ++i) kp_touch(f[i][0], f[i][1], f[i][2], f[i][3]);
+    return n;
+}
+static void kp_one(int idx)
+{
+    KeepPic *k                     = KPS;
+    const volatile unsigned int *q = KP_LIST(k->list) + idx * 4;
+    const unsigned int c0 = q[0], c1 = q[1], c2 = q[2], c3 = q[3];
+    const int n = kp_call(idx, c0, c1, c2, c3);
+    if (n < 0) {
+        const int x = (short)(c0 >> 16), y = (short)c0;
+        kp_part(c0, c1, c2, c3, x, y, x + (short)(c1 >> 16), y + (short)c1);
+        return;
+    }
+    for (int i = 0; i < n; ++i) kp_part(c0, c1, c2, c3, k->f[i][0], k->f[i][1], k->f[i][2], k->f[i][3]);
+}
+static void kp_gone(int n) /* the frame's calls are through: the old ones left over */
+{
+    KeepPic *k = KPS;
+    if (k->fast) {
+        for (int i = k->j; i < k->oldn; ++i) kp_back(i, n, 0, 0);
+    }
+}
+/* the second SH2: the whole picture (a buffer without a list, or one where nearly everything moved: a menu slides in) -
+   once the list is complete, each call only where no solid one after it covers it */
+static void kp_whole() __attribute__((noinline));
+static void kp_whole()
+{
+    KeepPic *k = KPS;
+    while (!KPU->closed) {
+        unsigned int d = 24;
+        __asm__ __volatile__("0:\n\tdt %0\n\tbf 0b" : "+r"(d) : : "t");
+    }
+    k->oldn = KPU->n;
+    for (int i = 0; i < 4; ++i) k->sol[i] = KPU->solN[i];
+    k->own                         = 1;
+    const volatile unsigned int *q = KP_LIST(k->list);
+    for (int i = 0; i < k->oldn; ++i, q += 4) {
+        const unsigned int c0 = q[0], c1 = q[1], c2 = q[2], c3 = q[3];
+        const int n = kp_seen(kp_first(c0, c1), i + 1, 0, 0);
+        for (int m = 0; m < n; ++m) kp_part(c0, c1, c2, c3, k->f[m][0], k->f[m][1], k->f[m][2], k->f[m][3]);
+    }
+}
+static void kp_slave(unsigned int) /* the second SH2: the frame's calls, as they come */
+{
+    int i = 0;
+    if (!KPS->fast) {
+        kp_whole();
+        return;
+    }
+    for (;;) {
+        const bool last = KPU->closed != 0; /* (before n) */
+        const int n     = KPU->n;
+        if (i < n) {
+            kp_one(i++);
+            if (KPS->back > 8) {
+                kp_whole();
+                return;
+            }
+            continue;
+        }
+        if (last)
+            break;
+        unsigned int d = 24;
+        __asm__ __volatile__("0:\n\tdt %0\n\tbf 0b" : "+r"(d) : : "t"); /* (the bus stays free) */
+    }
+    kp_gone(i);
+}
+static bool kp_join(unsigned int vbls) /* the second SH2 through with the picture; false: it is not (vbls 0: a look) */
+{
+    KeepPic *k = KPS;
+    if (!k->busy)
+        return true;
+    k->closed = 1;
+    if (vbls ? !slave_wait(vbls) : SLAVE_BOX[4] != slaveSeq) {
+        if (!vbls)
+            return false;
+        slaveState = -1; /* (it is gone: the picture again, whole, here) */
+        k->bad     = 1;
+    }
+    k->busy = 0;
+    return true;
+}
+static bool kp_draw(unsigned int c0, unsigned int c1, unsigned int c2, unsigned int c3) /* true: done, or on its way */
+{
+    KeepPic *k = KPS;
+    if (!k->use)
+        return false;
+    if (pmPend || k->n >= KP_MAX) {
+        kp_unsafe();
+        return false;
+    }
+    volatile unsigned int *q = KP_LIST(k->list) + k->n * 4;
+    q[0] = c0, q[1] = c1, q[2] = c2, q[3] = c3;
+    if (c3 & 0x8000) /* (KP_HD 4-11: this list's solid calls) */
+        k->solN[k->n >> 5] |= 0x80000000u >> (k->n & 31);
+    if (!k->n && slave_ready()) {
+        k->n = 1;
+        k->busy = 1;
+        slave_post(kp_slave, 0);
+        return true;
+    }
+    k->n++;
+    if (!k->busy)
+        kp_one(k->n - 1);
+    return true;
+}
+/* a sprite of a scene the 32X draws: true - nothing more to do */
+static bool kp_sprite(int x, int y, int w, int h, int sx, int sy, int dir, int sheet, int alpha) __attribute__((noinline));
+static bool kp_sprite(int x, int y, int w, int h, int sx, int sy, int dir, int sheet, int alpha)
+{
+    if (MNB->map)
+        return false;
+    if (pmSkip || y >= PM_LINES || x >= PM_STRIDE || x + w <= 0 || y + h <= 0) {
+        PM_FLUSH(); /* (as pm_sprite) */
+        return true;
+    }
+    if (!KPS->use)
+        return false;
+    if (alpha > 0xFF)
+        alpha = 0xFF;
+    if (alpha <= 0)
+        return true;
+    if (sheet > 255 || dir > 3) {
+        kp_unsafe();
+        return false;
+    }
+    unsigned int c3 = (unsigned int)sheet << 24 | (unsigned int)dir << 16 | (unsigned int)alpha;
+    if (alpha == 0xFF && w * h >= 512 && w < 1024 && kp_solid(sheet, sx, sy, w, h))
+        c3 |= 0x8000;
+    return kp_draw((unsigned int)x << 16 | (unsigned short)y, (unsigned int)w << 16 | (unsigned short)h, (unsigned int)sx << 16 | (unsigned short)sy, c3);
+}
+static int kp_colour(int R, int G, int B) /* pm_nearest, kept from picture to picture */
+{
+    KeepPic *k = KPS;
+    if (!k->pchk) {
+        const unsigned int *pal = (const unsigned int *)(const void *)activePalette;
+        unsigned int sum        = 1;
+        for (int i = 0; i < 128; ++i) sum = (sum << 1 | sum >> 31) + pal[i];
+        k->pchk = 1;
+        if (sum != k->pal) {
+            k->pal = sum;
+            for (int i = 0; i < 8; ++i) k->rk[i] = 0;
+        }
+    }
+    const unsigned int key = (unsigned int)(R & 0xFF) << 24 | (unsigned int)(G & 0xFF) << 16 | (unsigned int)(B & 0xFF) << 8;
+    for (int i = 0; i < 8; ++i)
+        if ((k->rk[i] & 0xFFFFFF00u) == key && (k->rk[i] & 0xFF))
+            return (int)(k->rk[i] & 0xFF);
+    const int c        = pm_nearest(R, G, B);
+    k->rk[k->rn++ & 7] = key | (unsigned int)c;
+    return c;
+}
+static bool kp_rect(int x, int y, int w, int h, int R, int G, int B, int A) __attribute__((noinline));
+static bool kp_rect(int x, int y, int w, int h, int R, int G, int B, int A)
+{
+    if (MNB->map || pmSkip || !KPS->use)
+        return false;
+    if (A > 0xFF)
+        A = 0xFF;
+    if (A <= 0 || w <= 0 || h <= 0 || (A < 0xFF && x <= 0 && y <= 0 && x + w >= SCREEN_XSIZE && y + h >= PM_LINES)) /* (a fade) */
+        return false;
+    if (y >= PM_LINES || x >= PM_STRIDE || x + w <= 0 || y + h <= 0)
+        return false;
+    return kp_draw((unsigned int)x << 16 | (unsigned short)y, (unsigned int)w << 16 | (unsigned short)h,
+                   (unsigned int)kp_colour(R, G, B),
+                   0x1000u | (A == 0xFF ? 0x8000u : 0u) | (unsigned int)A);
+}
+static bool kp_texface(const Vertex *v, int sheetID) /* (pm_tex_face, a drawn frame) an upright 1:1 rectangle of solid texels */
+{
+    if (floorHW || MNB->map)
+        return false;
+    const int x = v[0].x, y = v[0].y, w = v[1].x - x + 1, h = v[2].y - y, u = v[0].u, t = v[0].v;
+    if (w < 8 || h < 2 || v[1].y != y || v[2].x != x || v[3].x != v[1].x || v[3].y != v[2].y || v[1].u != u + w - 1 || v[1].v != t || v[2].u != u
+        || v[2].v != t + h || v[3].u != v[1].u || v[3].v != v[2].v || u < 0 || t < 0 || sheetID > 255 || u + w > gfxSurface[sheetID].width
+        || t + h > kp_sheet_rows(sheetID)) {
+        kp_unsafe();
+        return false;
+    }
+    const unsigned int c0 = (unsigned int)x << 16 | (unsigned short)y, c1 = (unsigned int)w << 16 | (unsigned short)h,
+                       c2 = (unsigned int)u << 16 | (unsigned short)t, c3 = (unsigned int)sheetID << 24 | 0x2000u | 0x8000u | 0xFF;
+    if (!kp_draw(c0, c1, c2, c3))
+        kp_part(c0, c1, c2, c3, x, y, x + w, y + h);
+    return true;
+}
+static int kp_check() __attribute__((noinline));
+static int kp_check() /* (pm_present, a drawn frame, before the swap) 0: shown now, 1: not at all, 2: when the second SH2 is through */
+{
+    KeepPic *k = KPS;
+    if (!k->store || MNB->map)
+        return 0;
+    volatile unsigned short *hd = KP_HD;
+    if (!k->use) {
+        hd[0] = 0;
+        if (k->unsafe && !k->cool)
+            k->cool = 20;
+        return k->bad;
+    }
+    hd[1] = k->n, hd[2] = k->list;
+    for (int i = 0; i < 4; ++i) hd[4 + 2 * i] = (unsigned short)(k->solN[i] >> 16), hd[5 + 2 * i] = (unsigned short)k->solN[i];
+    hd[0] = k->gen;
+    if (!k->busy)
+        kp_gone(k->n);
+    else if (!kp_join(0)) {
+        k->held = 1;
+        return 2;
+    }
+    return 0;
+}
+static bool kp_held() __attribute__((noinline));
+static bool kp_held() /* (pm_present) the picture that waits: to be shown now */
+{
+    KeepPic *k = KPS;
+    if (!kp_join(0)) {
+        if ((int)(VBLANK_COUNT - (pmVbl0 + pmLogic)) >= 0)
+            return false;
+        kp_join(30); /* (the game is on time: nothing else to do) */
+    }
+    k->held = 0;
+    if (k->bad) {
+        KP_HD[0] = 0;
+        return false;
+    }
+    return true;
+}
+static void kp_roll() __attribute__((noinline));
+static void kp_roll() /* a frame's end: the next one's way */
+{
+    KeepPic *k = KPS;
+    k->use     = 0;
+    if (MNB->map || pmSkip)
+        return;
+    k->unsafe = k->bad = 0;
+    if (!k->gen) {
+        k->gen      = (unsigned short)(0x8000 | (VBLANK_COUNT & 0x7FFF));
+        k->store    = PM_FB_POOL + pm_pool_used() <= KP_AT;
+        k->opqSheet = -1;
+    }
+    if (!k->store)
+        return;
+    if (k->cool) {
+        k->cool--;
+        return;
+    }
+    volatile unsigned short *hd = KP_HD;
+    k->use    = 1;
+    k->fast   = hd[0] == k->gen && hd[1] <= KP_MAX;
+    k->oldn   = hd[1];
+    k->list   = (unsigned char)((k->fast ? hd[2] ^ 1 : 0) & 1);
+    for (int i = 0; i < 4; ++i) k->sol[i] = (unsigned int)hd[4 + 2 * i] << 16 | hd[5 + 2 * i], k->solN[i] = 0;
+    k->n = k->j = 0;
+    k->pchk = 0;
+    k->own = k->back = 0;
+    k->closed = k->held = k->ins = k->all = k->tn = k->fn = 0;
+}
+#endif
 void scd_pm_sprite(int XPos, int YPos, int width, int height, int sprX, int sprY, int direction, int sheetID, int alpha)
 {
     pmDrew = true;
@@ -2278,6 +2975,8 @@ void scd_pm_sprite(int XPos, int YPos, int width, int height, int sprX, int sprY
 #if defined(SCD_SDFX)
     if (!floorHW) {
         if (menu_bg_sprite(width, height, sprX, sprY, sheetID, alpha))
+            return;
+        if (kp_sprite(XPos, YPos, width, height, sprX, sprY, direction, sheetID, alpha)) /* R16 */
             return;
         const int mc = menu_bg_call(0, XPos, YPos, width, height, sprX, sprY, sheetID << 8 | direction, alpha);
         if (mc == 1)
@@ -2357,8 +3056,11 @@ void scd_pm_sprite_scaled(int direction, int XPos, int YPos, int pivotX, int piv
     pmDrew = true;
     pad_service(); /* REV R4D */
 #if defined(SCD_SDFX)
-    if (!floorHW)
+    if (!floorHW) {
         MNB->unsafe = 1; /* R14: (the menus' picture: a whole frame) */
+        if (!pmSkip)
+            kp_unsafe();
+    }
 #endif
     pm_sprite_scaled(direction, XPos, YPos, pivotX, pivotY, scaleX, scaleY, width, height, sprX, sprY, sheetID);
 }
@@ -2368,8 +3070,11 @@ void scd_pm_sprite_rotozoom(int direction, int XPos, int YPos, int pivotX, int p
     pmDrew = true;
     pad_service(); /* REV R4D */
 #if defined(SCD_SDFX)
-    if (!floorHW)
+    if (!floorHW) {
         MNB->unsafe = 1; /* R14: (the menus' picture: a whole frame) */
+        if (!pmSkip)
+            kp_unsafe();
+    }
 #endif
     pm_sprite_rotozoom(direction, XPos, YPos, pivotX, pivotY, sprX, sprY, width, height, rotation, scale, zoom, sheetID);
 }
@@ -2388,6 +3093,8 @@ void scd_pm_rect(int XPos, int YPos, int width, int height, int R, int G, int B,
     }
 #if defined(SCD_SDFX)
     if (!floorHW) {
+        if (kp_rect(XPos, YPos, width, height, R, G, B, A)) /* R16 */
+            return;
         const int mc = menu_bg_call(1, XPos, YPos, width, height, R, G, B, A);
         if (mc == 1)
             return;
@@ -3239,7 +3946,13 @@ static void pm_layer_end(int slot)
             pm_layer_range(slot, SKY_ROW, PM_LINES, rm);
             return;
         }
+    {
+#if defined(SCD_SDFX)
+        if (!floorHW && !pmSkip)
+            kp_unsafe(); /* R16 */
+#endif
         pm_hline(slot, pmTileY[slot], pmLines);
+    }
     }
 }
 static int pm_darkest() /* the palette index nearest black: the picture's colour where nothing is drawn (the engine's 0) */
@@ -3292,6 +4005,7 @@ static void pm_begin() __attribute__((noinline));
 static void pm_begin() /* plat_stage_loaded: the scene is loaded - both frame buffers set up, the display off until it draws */
 {
 #if defined(SCD_SDFX)
+    scdDrawSkip = 0;
     { /* R14: the menus' picture's state */
         MenuBg *m = MNB;
         m->map = 0, m->on = m->seen = m->tried = m->nw = m->foreign = m->next = 0, m->sheetA = m->sheetB = 0xFF;
@@ -3299,6 +4013,8 @@ static void pm_begin() /* plat_stage_loaded: the scene is loaded - both frame bu
         m->rowH = 0, m->rowAt = 0;
         static_assert(1024 + sizeof(MbStore) <= sizeof(sprites), "R14: the menus' records in the sprite list's memory");
         for (unsigned int k = 0; k < sizeof(MbStore); ++k) ((unsigned char *)MBS)[k] = 0;
+        static_assert(256 + sizeof(KeepPic) <= 1024 && sizeof(MenuBg) <= 160, "R16: the kept picture's state between R14's two");
+        for (unsigned int k = 0; k < sizeof(KeepPic); ++k) ((unsigned char *)KPS)[k] = 0;
     }
 #endif
     STATE(0x5C90);
@@ -3337,6 +4053,10 @@ static void pm_end(bool picture) /* the scene ends (another loads: the loading p
         return;
     bool shown = pmShown;
     scdPicture = false;
+#if defined(SCD_SDFX)
+    scdDrawSkip = 0; /* R16: an act draws every sprite */
+    kp_join(30);
+#endif
     pmReady    = false;
     pmShown    = false;
     if (shown && picture) {
@@ -3451,8 +4171,10 @@ static void pm_present()
     pmLogic++;
     bool flip = !pmSkip && (pmShown || pmDrew); /* nothing drawn yet: the display waits, the same buffer again */
 #if defined(SCD_SDFX)
-    if (flip && !floorHW && pmDrew && menu_bg_check())
-        flip = false; /* R14: (a picture spoilt by a sprite's old place: drawn again, whole) */
+    if (!floorHW && KPS->held)
+        flip = kp_held(); /* R16: an earlier frame's picture, drawn by the second SH2 meanwhile */
+    else if (flip && !floorHW && pmDrew && (menu_bg_check() || kp_check()))
+        flip = false; /* R14: (a picture spoilt by a sprite's old place: drawn again, whole); R16: or not through yet */
 #endif
     if (flip) {
         /* the scripts' layout changes (plat_layout_set): their values from this buffer, into the other after the swap */
@@ -3528,6 +4250,11 @@ static void pm_present()
         pmVbl0 = VBLANK_COUNT - pmLogic;
         late   = 0;
     }
+#if defined(SCD_SDFX)
+    if (!floorHW && KPS->held)
+        pmSkip = true; /* R16: the buffer is the second SH2's: logic only */
+    else
+#endif
     if (late > 0 && pmShown && pmSkipRun < PM_SKIP_MAX) {
         pmSkip = true;
         pmSkipRun++;
@@ -3537,8 +4264,11 @@ static void pm_present()
         pmSkipRun = 0;
     }
 #if defined(SCD_SDFX)
-    if (!floorHW)
+    if (!floorHW) {
         menu_bg_roll(); /* R14 */
+        kp_roll();      /* R16 */
+    }
+    scdDrawSkip = pmSkip && !floorHW;
 #endif
 }
 #else

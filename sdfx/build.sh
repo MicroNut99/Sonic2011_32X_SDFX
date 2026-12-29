@@ -40,7 +40,7 @@ grep -E "cart:|sdram:|RAM end" "$OUT/log/engine.log" || true
 
 echo "== 4. the scenes' images (their own scripts linked for THIS engine) and the acts' Genesis files"
 if skip data && [ -f "$GD/L0S000.IMG" ] && [ -f "$GD/native/engine.sum" ] && [ "$(cat "$GD/native/engine.sum")" = "$(md5sum < "$B/engine.bin")" ]; then echo "    (skipped: made for this engine)"; else
-    SCD_SPLASH_NOBAR=1 python3 tools/build_game_data.py "$DATA" "$GD" --scenes "0:*,1:*,1:*@1,3:*,3:*@1" --start 0:0 --native "$B" -j "$JOBS" > "$OUT/log/data.log" 2>&1 || { tail -20 "$OUT/log/data.log"; exit 1; }
+    SCD_BLOB_DEFS="-DSCD_SDFX=1 -DSCD_DRAW_SKIP=1" SCD_SPLASH_NOBAR=1 python3 tools/build_game_data.py "$DATA" "$GD" --scenes "0:*,1:*,1:*@1,3:*,3:*@1" --start 0:0 --native "$B" -j "$JOBS" > "$OUT/log/data.log" 2>&1 || { tail -20 "$OUT/log/data.log"; exit 1; }
     md5sum < "$B/engine.bin" > "$GD/native/engine.sum"
     sh tools/build_mdg.sh "$DATA" "$GD" "1:*,1:*@1" > "$OUT/log/mdg.log" 2>&1 || { tail -20 "$OUT/log/mdg.log"; exit 1; }
 fi
