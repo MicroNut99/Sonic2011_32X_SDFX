@@ -86,19 +86,31 @@ not compared.
 
 Victor Luchits (viciious), Chilly Willy, krikzz; the decompilation of the 2011 engine by Rubberduckycooly and RMGRich.
 
-## R5 (28 Dec 2026): the flash between levels
+## R5 and R6 (28 Dec 2026): the flash between levels
 
 **What the owner saw** (R4 on the console, every level change; his video of Palmtree Panic 2 into 3 at 1:50): in the
 black gap before the new level, the level shows for one game frame at full brightness - half drawn, the HUD's words
 without their numbers - then black again for half a second, then the fade-in.
 
-**What it was.** A scene's first picture went out before the scene's own fade from black was in force: the engine
-clears its fade when a scene loads, and the scripts set theirs a frame later. On the PC that first frame is covered;
-here the fade is applied to the Genesis palette, so nothing covered it.
+**R5 was wrong.** It set the engine's fade to black at the scene's start, on the reading that the first picture went
+out before the scene's own fade. On the console the flash was still there at every level started from the title or a
+menu (the owner's videos of 17:00 and 17:06). A watch on the engine's memory in the emulator showed why: the first
+record's colours WERE black. The fade was never the fault.
 
-**The fix** (`engine/Scene.cpp`, the end of the stage's load): the engine's fade is set to black for the scene's first
-frames; the scripts' `SetScreenFade` takes over as before. No change to the hot code or the SDRAM.
+**What it was.** When an act starts, the 68000 (`sdfx/md/sonic_sd.c` `c_planes`) wrote the act file's 64 colours into
+the video chip at full. The act's first record is the largest there is - both planes whole and the sprites - and its
+colour changes are its last part. The 68000 was still writing cells when the picture began, so the level was on
+screen for a frame in the file's colours before the record's own colours (black) were written.
 
-**Not reproduced in the emulator** - the flash was found on the owner's video only, by the brightness of every frame
-(two frames at 38 in a run of 0). A recording is read frame by frame at its transitions; a contact sheet at one frame
-in five seconds does not show a fault that lasts a thirtieth of a second.
+**The fix (R6).** `c_planes` starts the act with all 64 colours black; the SH2 sends all 64 with the first record
+(`plat_mars.cpp`, `cramSync`). Also kept from the R5 work, corrected: a new scene holds the colour the last one
+faded to for its first 12 engine frames (`engine/Scene.cpp`; black, or white after a time warp's flash).
+
+**How it was found.** By the brightness of every frame of the owner's video (two frames at 38 in a run of 0), then
+the same count on the emulator's frames - the emulator shows the same flash, at the demo's first level - and with R6
+it is gone there. A recording is read frame by frame at its transitions: a contact sheet at one frame in five seconds
+does not show a fault that lasts a thirtieth of a second.
+
+**Open (the owner's video of a time warp, 17:06):** after the warp's first white flash the picture is frozen for 4.7
+seconds - white shapes on blue - where the warp sequence should play; then white, a hard cut to black for the load,
+and a hard cut back to white.

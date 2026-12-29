@@ -754,7 +754,12 @@ static void planes_load() /* the scene's MDG: on the disc? then into the cart an
     const unsigned short *cram0 = (const unsigned short *)(f + *(const unsigned int *)(f + 32));
     for (int i = 0; i < 64; ++i) cramSent[i] = cram0[i];
     for (int i = 0; i < 64; ++i) waterSent[i] = 0xFFFF; /* REV R4D */
+#if defined(SCD_SDFX)
+    cramSync = true; /* R6: the 68000 starts the act with black colours (sdfx/md/sonic_sd.c c_planes: no flash of the
+                        level before its first record's colours are in) - the first record carries all 64 */
+#else
     cramSync = scdWaterSwitch != 0;
+#endif
     wN       = 0;
     /* REV R3: the sprite pack after the plane data ('SPRP' + offset in the header's last 8 bytes); its cells go
        after the act's plane cells, up to plane A's name table (0xC000) */

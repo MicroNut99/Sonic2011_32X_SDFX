@@ -735,7 +735,15 @@ static void c_planes(void)
             VDP_CTRLL = 0x40000010UL;                   /* VSRAM 0 */
             VDP_DATAL = 0;                              /* plane A, plane B: 0 */
             md_copy_vram(0x0000, (const void *)(base + oCell), (int)cells * 16);
-            md_set_palette((const void *)(base + oCram), 0, 64);
+            /* R6: the 64 colours black, not the file's. The act's first record is the largest there is (both planes
+               whole, the sprites) and its colours are its last part: the 68000 was still writing cells when the
+               picture began, and the new level showed for a frame in the file's full colours before the record's
+               own (black: the level's fade) arrived - the flash in every black gap before a level. The SH2 sends
+               all 64 with the first record (plat_mars.cpp cramSync). */
+            (void)oCram;
+            VDP_CTRLL = 0xC0000000UL;
+            for (i = 0; i < 32; i++)
+                VDP_DATAL = 0;
             SGB_LAST = 0;
             SGB_READY = 0;
             SGB_BAD = 0;
