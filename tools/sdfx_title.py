@@ -47,5 +47,43 @@ def main():
     print('    FLR/TTLC.BIN: the title\'s clouds, %d tiles, %d bytes' % (TX * TY, len(t)))
 
 
+def sky9(floor9, out):
+    """R11: FLR/SKY9.BIN - the title's mountains and water for the Genesis's plane B, in the special stages' sky format
+    ('SKY2': sdfx/md/sonic_sd.c sky_begin), from FLOOR9.BIN's 'TTL2' part (tools/build_floor.py title_file: the plane's
+    names for rows 12-27, its cells, their 15 palette indices - palette line 1) and the planet as 8 sprites (65 cells,
+    palette line 2; cd32x/sub_main.c floor_begin's table: columns 0-3 and 4, rows 0-3, 4-7, 8-11, 12). The game draws the
+    planet before its clouds - behind them; the Genesis's sprites are behind the 32X's clouds too."""
+    import struct
+    e = open(floor9, 'rb').read()[0x40000:]
+    assert e[:4] == b'TTL2', 'FLOOR9.BIN: no TTL2 part'
+    ns = struct.unpack_from('>H', e, 8)[0]
+    scol = struct.unpack_from('>15H', e, 42)
+    pcol = struct.unpack_from('>15H', e, 12)
+    pcells = e[0xB00:0xB00 + 32 * 65]
+    sat = b''
+    for i in range(8):
+        w, h = (4 if i < 4 else 1), (1 if (i & 3) == 3 else 4)
+        sat += struct.pack('>4H', 128 - 16 + 32 * (i & 3), (w - 1) << 10 | (h - 1) << 8 | (i + 1 if i < 7 else 0),
+                           0x4000 | (1 + ns + (0, 16, 32, 48, 52, 56, 60, 64)[i]), 128 + 280 + (0 if i < 4 else 32))
+    names = e[0x300:0x300 + 2 * 16 * 64]
+    cells = e[0x1340:0x1340 + 32 * ns]
+    f = bytearray(0x8000)
+    f[0:4] = b'SKY2'
+    for j in range(15):
+        struct.pack_into('>H', f, 2 * (32 + 17 + j), scol[j])
+        struct.pack_into('>H', f, 2 * (32 + 33 + j), pcol[j])
+    at = 0x100
+    for addr, data in ((0x0020, cells + pcells), (0xE000 + 12 * 128, names), (0xF800, sat)):   # cell 1 on: the names count from 1
+        struct.pack_into('>HH', f, at, addr, len(data) // 2)
+        f[at + 4:at + 4 + len(data)] = data
+        at += 4 + len(data)
+    assert at + 4 <= 0x8000, at
+    open(out, 'wb').write(bytes(f))
+    print('    FLR/SKY9.BIN: the title\'s mountains and water, %d cells' % ns)
+
+
 if __name__ == '__main__':
-    main()
+    if len(sys.argv) == 4 and sys.argv[1] == '--sky9':
+        sky9(sys.argv[2], sys.argv[3])
+    else:
+        main()

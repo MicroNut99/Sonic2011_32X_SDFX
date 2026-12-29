@@ -342,7 +342,9 @@ static bool ttl_clouds(unsigned int scroll) /* (scd_pm_draw3dscene) lines 0-99; 
     }
     const volatile unsigned int *src = SSX_PICTURE() + (SSX_ROWS - 1) * (SSX_COLS / 4);
     for (int y = 0; y < SSX_ROWS; ++y, src -= SSX_COLS / 4) {
-        volatile unsigned int *dst = (volatile unsigned int *)(0x24020000u + PM_FB_PIXELS + PM_STRIDE * y);
+        /* R11: with the sky the Genesis's backdrop (floorHW) the rows are written whole, 0s too - the frame buffer
+           itself, not its overwrite image: nothing is drawn under the clouds and nothing clears them first */
+        volatile unsigned int *dst = (volatile unsigned int *)((floorHW ? 0x24000000u : 0x24020000u) + PM_FB_PIXELS + PM_STRIDE * y);
         for (int i = 0; i < SSX_COLS / 4; i += 8) {
             dst[i] = src[i], dst[i + 1] = src[i + 1], dst[i + 2] = src[i + 2], dst[i + 3] = src[i + 3];
             dst[i + 4] = src[i + 4], dst[i + 5] = src[i + 5], dst[i + 6] = src[i + 6], dst[i + 7] = src[i + 7];

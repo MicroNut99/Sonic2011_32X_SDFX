@@ -187,3 +187,45 @@ the Genesis planes (line scroll), where they cost the SH2s nothing.
   **a screen is looked at after a change to what it is set up by.**
 - Open: in the emulator START GAME in the Options Menu opens STAGE SELECT's lists. The runs of R8 are timed as if it
   did the same there; not known for the console.
+
+## R10 (29 Dec 2026): the time warp's timing
+
+The owner's video of R9 (28 Dec 23:24) against the 2011 clip, every frame: the warp's scene 6.7 s on the console (2011:
+3.4 s), the white after it 6.6 s (2.8 s). R8 wrote the plane's 1,280 name words every frame and the game ran at half
+speed for it. Now the plane is written once (8 rows of 16 blocks, each a tile entity's picture and flip, in the palette
+line no sprite uses - kept in `sgbBLayer`, written again if a sprite comes to need the line) and the noise changes by
+where the plane stands: 4 lines down a game frame, and a jump of whole blocks every second frame, when the script gives
+each tile its next picture. The white: the script's 180 frames, less 95 once it is full - this port's load takes about
+1.4 s where the 2011 game's takes none. Emulator: the scene 4.4 s, the white 2.6 s.
+
+## R11 (29 Dec 2026): the title, step 1 - its still parts on the Genesis
+
+The owner, 28 Dec: "the title screen animation still needs work"; "We need to get the title screen moving as smoothly as
+possible. Whatever it takes"; "Its going to need to be at least 30 to fool the human eye". **Measured at every frame of
+both videos (60 a second): the 2011 game shows 60 new pictures a second on the title, the console (R9) 10.2**; the
+clouds come round in 384 frames in both - the motion's speed is right, the picture rate is not; the fade after the
+flash is 31 pictures in 31 frames in 2011, 4 pictures in 20 frames on the console. **A comparison with the footage is
+made on every frame, not on samples** (the owner: "I hope you are using all 60fps to measure").
+
+A title picture was 214,000 pixels for the two SH2s: the sky's rectangle 32,000, the core's clouds copied in 32,000,
+36 water strips and two mountains 56,000, the emblem's halves 39,500, Sonic 12,500, the banner 17,600, the planet, the
+hand, PRESS START. Step 1 (15 pictures a second in the emulator):
+
+- the sky is the 32X's colour 0 (no priority bit: it shows where the Genesis shows its backdrop); the mountains and
+  the water are the Genesis's plane B, the water's 14 strips by its line scroll, the planet 8 Genesis sprites
+  (`FLR/SKY9.BIN`: `tools/sdfx_title.py --sky9`, from FLOOR9.BIN's 'TTL2' part) - REV R5F's way on the Sega CD, without
+  its chip. `sky_begin` takes stage 9; the SH2 skips those draws and sends the strips' scroll and the planet's height
+  in the picture's record (`title_hw_frame`);
+- the clouds' rows go into the frame buffer itself, 0s too (not its overwrite image): nothing is under them;
+- **the Genesis's colours are faded by the 68000, every vertical blank** (`sonic_sd.c` `ttl_step`). The 32X's palette
+  fades at every blank; colours sent in the record came once a picture and a picture late - at the flash the mountains
+  stood in full colour on a white screen. The SH2 gives each colour once, unfaded (command 80 op 10), and the fade as
+  the master SH2's byte of COMM14 whenever it sets its own colours (0x40 | white << 5 | amount; never the parking
+  handshake's A5, and a 0 after a park is no news). The 68000 has no multiply routine: the blend is a table of the 32
+  levels made by adding. The Genesis's backdrop stays black: the border.
+
+What is left for the 32X each picture: the clouds, the emblem, Sonic, the banner, the hand, PRESS START. Next: the
+emblem (plane A) and Sonic's body (two layers of sprites: 20 colours, no cell-by-cell split into lines exists) to the
+Genesis, the clouds behind the Genesis by their colours' priority bit, the banner kept in the frame buffer (nothing
+moves over it); then the clouds' copy shared by the two SH2s. The Options-side main menu (the turning wedges) is 10.9
+pictures a second on the console and is its own job.

@@ -895,6 +895,11 @@ static bool warp_frame()
     const SpriteFrame *sf  = &scriptFrames[os->frameListOffset];
     if (os->frameCount < 14 || sf->width != 32 || sf->height != 32)
         return false;
+    /* R10: the white after the scene. The script holds it for 180 frames and then loads; the 2011 game's load takes
+       no time (its white: 2.8 s), this one's about 1.4 s and the 12 frames of SCD_LOAD_HOLD - so the script's count
+       (state 5, values[1] up to 1800 in tens) is moved on by 95 frames once the white is full */
+    if (objectEntityList[0].state == 5 && objectEntityList[0].values[1] >= 840 && objectEntityList[0].values[1] < 1790)
+        objectEntityList[0].values[1] = 1790;
     const unsigned char *f      = SGB_FILE;
     const unsigned short *slots = (const unsigned short *)(f + *(const unsigned int *)(f + 16));
     const uint8_t *pk           = sprites.pack;
@@ -916,31 +921,43 @@ static bool warp_frame()
         }
     }
     sprites.ndraw = n;
-    int line = 0;
-    for (int l = 0; l < 4; ++l)
-        if (!(lines >> l & 1))
-            line = l;
+    /* the plane's palette line: one no sprite of the frame uses. It is in the plane's name words, which are written
+       once - kept in sgbBLayer (WARP_UP - 1 - line), and the plane written again if a sprite comes to need that line */
+    int line = sgbBLayer < WARP_UP && sgbBLayer >= WARP_UP - 4 ? WARP_UP - 1 - sgbBLayer : -1;
+    const bool named = line >= 0 && !(lines >> line & 1);
+    if (!named)
+        for (int l = 0; l < 4; ++l)
+            if (line < 0 || !(lines >> l & 1))
+                line = l;
     SgbOut o;
     sgb_out_begin(&o, SGB_FB_REC, SGB_REC_MAX);
     mds_record(&sprites, &o);
-    const bool up = sgbBLayer == WARP_UP;
-    if (!up) /* the first record: the cells (every colour is the fade's white for the scene's first frames) */
+    /* R10 (the owner's video of R9, 28 Dec 23:24: the scene took 6.7 s and the white after it 6.6 s, the 2011 game 3.4
+       and 2.8): R8 wrote the plane's 1,280 name words every frame and the game ran at half speed for it. The plane is
+       now written once - 8 rows of 16 blocks, each a tile entity's picture and flip - and the noise changes by where
+       the plane stands: 4 lines down a game frame as the script moves its tiles, and every second frame, when the
+       script gives every tile its next picture, a jump of whole blocks across and down. Noise either way; the record
+       is the sprites, the colours and the scroll. */
+    const int step = named ? 3 : sgbBLayer <= WARP_UP && sgbBLayer >= WARP_UP - 4 ? 2 : 1;
+    if (step == 1) /* the first record: the cells (every colour is the fade's white for the scene's first frames) */
         sgb_write_run(&o, 32, warpCells, 14 * 16 * 16);
-    else
+    else if (step == 2) /* the second: the plane */
         for (int row = 0; row < 8; ++row)
             for (int cy = 0; cy < 4; ++cy) {
-                uint16_t w[40];
-                for (int col = 0; col < 10; ++col) {
-                    const Entity *e = &objectEntityList[1 + row * 10 + col];
+                uint16_t w[64];
+                for (int col = 0; col < 16; ++col) {
+                    const Entity *e = &objectEntityList[1 + (row * 16 + col) % 90];
                     unsigned b      = (unsigned)line << 13 | (1 + 16 * ((unsigned)(e->frame >> 1) % 14u));
                     unsigned fl     = e->direction & 3;
                     unsigned sy     = (fl & 2) ? 3 - cy : cy;
                     for (int cx = 0; cx < 4; ++cx) /* a sprite's cells go down its columns */
                         w[col * 4 + cx] = (uint16_t)((b + ((fl & 1) ? 3 - cx : cx) * 4 + sy) | fl << 11);
                 }
-                sgb_write_run(&o, (uint16_t)(SGB_NAME_A + (row * 4 + cy) * 128), w, 40);
+                sgb_write_run(&o, (uint16_t)(SGB_NAME_A + (row * 4 + cy) * 128), w, 64);
             }
-    for (int i = 0; i < SCREEN_YSIZE; ++i) hsA[i] = hsB[i] = 0;
+    const unsigned jump = (unsigned)(objectEntityList[1].frame >> 1) % 14u;
+    const short hs      = (short)(-(int)(jump * 5 % 16) * 32);
+    for (int i = 0; i < SCREEN_YSIZE; ++i) hsA[i] = hs, hsB[i] = 0;
     uint16_t cIdx[64], cCol[64];
     int nc = 0;
     for (int i = 0; i < 64; ++i) {
@@ -960,13 +977,14 @@ static bool warp_frame()
         }
     }
     /* the plane 4 lines further down each game frame, as the script moves its tiles (their y: 16.16) */
-    uint16_t vA = (uint16_t)(-(objectEntityList[1].YPos >> 16) & 0xFF);
+    uint16_t vA = (uint16_t)((-(objectEntityList[1].YPos >> 16) + (int)(jump * 3 % 8) * 32) & 0xFF);
     if (sgb_out_end(&o, vA, 0, hsA, hsB, SCREEN_YSIZE, cIdx, cCol, nc) < 0) {
         for (int k = 0; k < nc; ++k) cramSent[cIdx[k]] = 0xFFFF; /* not sent: again next frame */
         mds_forget(&sprites);
         return true;
     }
-    sgbBLayer   = WARP_UP;
+    if (step < 3)
+        sgbBLayer = step == 1 ? WARP_UP : WARP_UP - 1 - line;
     layoutQLost = true; /* plane A is no longer what the act's plane state says */
     wN          = 0;
     rec_handover();
@@ -1680,6 +1698,7 @@ void scd_pm_draw3dscene(int sheetID)
             return;
     }
 #endif
+#if !defined(SCD_SDFX) /* (R11, SDFX: no chip - without the core's clouds the SH2 draws them, below) */
     if (floorHW && flrTitle) { /* REV R5E: the title's clouds - the chip's (matFinal as the engine leaves it) */
         for (int y = 0; y < 4; ++y)
             for (int x = 0; x < 4; ++x) matFinal.values[y][x] = matWorld.values[y][x];
@@ -1687,6 +1706,7 @@ void scd_pm_draw3dscene(int sheetID)
         ttlV32 = (-matWorld.values[3][2]) & 2047; /* (REV R5F: sent with the picture - pm_present, title_hw_frame) */
         return;
     }
+#endif
     if (floorHW && skyStage == 1) { /* REV R5G: special stage 1's swirl - plane B, sheared a line at a time (its quads' left
                                        edges: vertex 0 at line 0, vertex 2 at line 128), its picture from the u, v */
         PM_FLUSH();
@@ -1780,11 +1800,18 @@ static void floor_hw_begin() /* (pm_begin) a special stage: the chip's floor */
        planes only with the core's floor under it (without the core the SH2 draws the whole stage) */
     if (stage == 9) {
         ttl_begin(); /* (the title's clouds: the core's floor engine draws them - scd_sfl.h) */
-        return;
+        if (!ssxTitle)
+            return;
+        /* R11 (the owner, 28 Dec: "the title screen animation still needs work" - 10 pictures a second): with the
+           core's clouds the title's sky is the Genesis's backdrop and its mountains and water are plane B (FLR/SKY9.BIN,
+           the water's 14 strips by the plane's line scroll) - REV R5F's way on the Sega CD, without its chip: the sky's
+           rectangle, 36 water strips and the two mountains are 88,000 of a picture's 214,000 pixels */
     }
-    ssx_begin();
-    if (!ssxOn)
-        return;
+    else {
+        ssx_begin();
+        if (!ssxOn)
+            return;
+    }
     mdgInCart = 0; /* (the sky's file takes the acts' files' place in the cart) */
 #elif SCD_FPGA
     if (stage != 9)
@@ -1831,6 +1858,14 @@ static void floor_hw_begin() /* (pm_begin) a special stage: the chip's floor */
         pmBehindOn = (unsigned char)(stage == 1); /* REV R5H: stages 2-8 - layer 1 below line 120 is plane B's */
     }
 #if SCD_FPGA
+#if defined(SCD_SDFX)
+    if (flrTitle) { /* R11: the Genesis display on (op 9, as a special stage's) */
+        comm_idle();
+        SC_COMM2  = 9;
+        SC_COMM12 = 0xFFFF;
+        sd_cmd(80);
+    }
+#endif
     if (ssxOn && !flrTitle) { /* SONIC CD32X FPGA: op 9 - the floor without the graphics chip (the Genesis display on,
                                  the swirl's pictures on their own): the launcher's Sub-CPU program (SCD_MODE1 +
                                  SCD_FPGA) answers 9; one without op 9 keeps the chip's floor */
@@ -1938,6 +1973,12 @@ static bool floor_hw_frame(int layerID) /* instead of pm_sky: the floor's values
    ended the floor, or the 68000 did not take the record - the SH2 draws it all itself */
 static bool title_hw_frame(int v32)
 {
+#if defined(SCD_SDFX) /* (R11: no chip to ask - the record alone) */
+    (void)v32;
+    volatile unsigned short *w = SC_FB;
+    int n = 2, g = 0;
+    if (ttlPY != ttlPYSent)
+#else
     comm_idle();
     SC_COMM2    = 1;
     SC_COMM8_32 = (unsigned int)v32;
@@ -1956,6 +1997,7 @@ static bool title_hw_frame(int v32)
     volatile unsigned short *w = SC_FB;
     int n = 2, g = 0;
     if (ttlPY != ttlPYSent)
+#endif
         for (int i = 0; i < 8; ++i) { /* the sprites' y (cd32x/sub_main.c floor_begin: rows 0-3, 4-7, 8-11, 12) */
             w[n++] = (unsigned short)(0xF800 + 8 * i);
             w[n++] = 1;
@@ -1976,7 +2018,11 @@ static bool title_hw_frame(int v32)
         w[n++] = (unsigned short)ttlStrip[k];
     }
     int at = n++, c = 0;
+#if defined(SCD_SDFX) /* (R11: the colours are not the record's - pm_colours) */
+    for (int k = 0; k < 0; ++k)
+#else
     for (int k = 0; k < 48; ++k)
+#endif
         if (flrGen[k] != flrSent[k]) {
             w[n++] = (unsigned short)k;
             w[n++] = flrGen[k];
@@ -2452,6 +2498,20 @@ static void pm_colours() /* the frame's palette with its fade (the engine's arit
             else
                 c = (flrTitle || k >= 48 ? fpal : pal)[flrIdx[k]];
             int r = (int)(c >> 11), g = (int)((c >> 6) & 31), b = (int)(c & 31);
+#if defined(SCD_SDFX)
+            if (flrTitle && k) { /* R11: the title's Genesis colours go unfaded, once each (command 80 op 10); the 68000
+                                    fades them itself at every vertical blank, from the byte below (sonic_sd.c ttl_step) */
+                const unsigned short base = (unsigned short)(b << 10 | g << 5 | r);
+                if (base != flrGen[k]) {
+                    flrGen[k] = base;
+                    comm_idle();
+                    SC_COMM2    = (unsigned short)(k << 8 | 10);
+                    SC_COMM8_32 = base;
+                    sd_cmd(80);
+                }
+                continue;
+            }
+#endif
             if (a > 0) {
                 r = (ia * r >> 8) + (a * fr >> 8);
                 g = (ia * (int)((c & 0x7E0) >> 6) >> 8) + (a * fg >> 8);
@@ -2460,8 +2520,16 @@ static void pm_colours() /* the frame's palette with its fade (the engine's arit
             if (k == 0) /* REV R5E: the title's sky - the 32X's colour 0 itself (no through bit): the 32X shows its colour 0
                            wherever the Genesis shows its backdrop (the clouds' gaps), the Genesis where it has a pixel */
                 cram[0] = (unsigned short)(b << 10 | g << 5 | r);
+#if defined(SCD_SDFX)
+            if (flrTitle)
+                continue; /* (R11: the Genesis's backdrop stays black - the border) */
+#endif
             flrGen[k] = (unsigned short)((b >> 2) << 9 | (g >> 2) << 5 | (r >> 2) << 1);
         }
+#if defined(SCD_SDFX)
+        if (flrTitle) /* R11: the fade for the 68000 - the master's byte of COMM14: 0x40 | white << 5 | amount (0-31) */
+            *(volatile unsigned char *)0x2000402E = (unsigned char)(0x40 | (fr + fg + fb > 46 ? 0x20 : 0) | (a >> 3));
+#endif
     }
 }
 static void pm_present() __attribute__((noinline)); /* cart code: plat_present (SDRAM) calls it */
