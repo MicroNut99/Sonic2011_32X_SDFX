@@ -25,6 +25,7 @@ Not every act has been played to its end on the console. In the emulator: every 
 recordings of the 2011 game: the same pictures and colours), the menus, the credits, the save.
 
 **To play it: [PLAYERS_README.md](PLAYERS_README.md).**
+The older version on a disc, with a Sega CD: [PLAYERS_README_CD32X.md](PLAYERS_README_CD32X.md).
 
 ## What it is
 

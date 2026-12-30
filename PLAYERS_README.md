@@ -1,7 +1,11 @@
 # Sonic CD (2011) on the Sega 32X - player's guide
 
-Release R4, 28 Dec 2026. This is the guide for playing it. How it is built and how it works inside is in
-[README.md](README.md) and [docs/SDFX.md](docs/SDFX.md).
+For build R21, 29 Dec 2026. This is the version **without a Sega CD**: one `.32x` and a folder on the SD card.
+The version on a disc, with a Sega CD, has its own guide: [PLAYERS_README_CD32X.md](PLAYERS_README_CD32X.md).
+How it is built and how it works inside is in [README.md](README.md) and [docs/SDFX.md](docs/SDFX.md).
+
+R4 is the last build called a release. R19 and R20 have been seen on the console since; R21 has run in the
+emulator only so far.
 
 ## What you need
 
@@ -68,8 +72,20 @@ In a special stage: left and right steer, a jump button jumps.
 
 ## The game's own menus
 
-From the title, **Start** opens the Main Menu: start or continue a save, time attack, and the rest of the
-2011 game's menu.
+From the title, **Start** opens the Main Menu:
+
+| Entry | What it is |
+|---|---|
+| START GAME | four save files; begin a new game or go on with one |
+| TIME ATTACK | race the zones you have reached |
+| LEADERBOARDS | your own best times |
+| ACHIEVEMENTS | the 2011 game's list. The game gives them to **Sonic** only |
+| HELP & OPTIONS | HOW TO PLAY, the CONTROLS, SETTINGS |
+| SOUNDTRACK | the music (below) |
+| EXTRAS, EXIT GAME | as in the 2011 game |
+
+**The opening movie.** Leave the title alone and it plays the opening movie, the next time a demo, and so on in turn.
+**A**, **B**, **C** or **Start** ends it.
 
 **The soundtrack.** Main Menu -> **SOUNDTRACK** has four: the 2011 and the 1993 game's music, each Japanese / European (JP) or
 US. Up and down choose the year, left and right the country, **A** or **Start** plays it. The choice is kept in your save. With
@@ -92,6 +108,7 @@ SETTINGS. **B** goes to the Main Menu.
 | DEMO PAD | off for play (on: the console plays by itself, for testing) |
 | DEBUG MODE | the 2011 game's debug mode |
 | UNDERWATER | the underwater colours in Tidal Tempest, on or off |
+| MUSIC | the same four soundtracks as the Main Menu's SOUNDTRACK |
 | CREDITS | who made this possible |
 
 ## What to expect
