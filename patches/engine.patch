@@ -614,14 +614,14 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      byte type;
 diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Debug.cpp engine/Debug.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Debug.cpp	2026-10-16 05:37:05.000000000 -0700
-+++ engine/Debug.cpp	2026-12-28 21:59:09.510090875 -0800
++++ engine/Debug.cpp	2026-12-29 16:00:18.312166338 -0800
 @@ -1,4 +1,5 @@
  #include "RetroEngine.hpp"
 +#include <stdarg.h> // PORT32X: was pulled in by SDL.h
  
  int touchFlags = 0;
  
-@@ -44,6 +45,171 @@
+@@ -44,6 +45,183 @@
      }
  }
  
@@ -659,7 +659,8 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 +#define SCD_MENU_SH2     100
 +#define SCD_MENU_SFX     102
 +#define SCD_MENU_WATER   21
-+#define SCD_MENU_CREDITS 23
++#define SCD_MENU_MUSIC   23 // R17 (the owner, 29 Dec 2026: "I havent found where to change the CDDA between jpn and eng")
++#define SCD_MENU_CREDITS 25
 +#else
 +#define SCD_MENU_SH2     18 // REV R4D
 +#define SCD_MENU_SFX     20 // REV R4D
@@ -682,6 +683,9 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 +        case SCD_MENU_DEMOPAD: return scdDemoPad ? "DEMO PAD   ON   " : "DEMO PAD   OFF  ";
 +        case SCD_MENU_SH2: return scdSh2Switch ? "2ND SH2    ON   " : "2ND SH2    OFF  ";
 +        case SCD_MENU_SFX: return scdSfxSwitch ? "STAGE SFX  ON   " : "STAGE SFX  OFF  ";
++#if defined(SCD_SDFX)
++        case SCD_MENU_MUSIC: return GetGlobalVariableByName("Options.Soundtrack") ? "MUSIC      US   " : "MUSIC      JAPAN";
++#endif
 +        case SCD_MENU_WATER: return scdWaterSwitch ? "UNDERWATER ON   " : "UNDERWATER OFF  ";
 +        case SCD_MENU_CART: { // REV R4F - REV R4G: on by itself when the 16 / 8 MB cart is found at power-on
 +            const int mb = plat_big_cart(-1);
@@ -692,6 +696,10 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 +}
 +static void scd_main_menu(int row = SCD_MENU_START)
 +{
++#if defined(SCD_SDFX)
++    if (ReadSaveRAMData()) // R17: the soundtrack the save has (the game's own scripts take it over in the Main Menu only)
++        SetGlobalVariableByName("Options.Soundtrack", saveRAM[38] ? 1 : 0);
++#endif
 +    SetupTextMenu(&gameMenu[0], 0);
 +    AddTextMenuEntry(&gameMenu[0], "OPTIONS MENU");
 +    char version[0x80];
@@ -733,6 +741,10 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 +#endif
 +    AddTextMenuEntry(&gameMenu[0], scd_switch_text(SCD_MENU_WATER));
 +    AddTextMenuEntry(&gameMenu[0], " ");
++#if defined(SCD_SDFX)
++    AddTextMenuEntry(&gameMenu[0], scd_switch_text(SCD_MENU_MUSIC));
++    AddTextMenuEntry(&gameMenu[0], " ");
++#endif
 +    AddTextMenuEntry(&gameMenu[0], "CREDITS");
 +#if !defined(SCD_SDFX) // (SDFX: the game is on the SD card - there is no big cart to switch)
 +    AddTextMenuEntry(&gameMenu[0], " ");
@@ -793,7 +805,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  void InitDevMenu()
  {
  #if RETRO_USE_MOD_LOADER
-@@ -70,6 +236,13 @@
+@@ -70,6 +248,13 @@
      SetPaletteEntry(-1, 0xF0, 0x00, 0x00, 0x00);
      SetPaletteEntry(-1, 0xFF, 0xFF, 0xFF, 0xFF);
      stageMode = DEVMENU_MAIN;
@@ -807,7 +819,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      SetupTextMenu(&gameMenu[0], 0);
      AddTextMenuEntry(&gameMenu[0], "RETRO ENGINE DEV MENU");
      AddTextMenuEntry(&gameMenu[0], " ");
-@@ -102,6 +275,7 @@
+@@ -102,6 +287,7 @@
      gameMenu[0].selection2       = 9;
      gameMenu[1].visibleRowCount  = 0;
      gameMenu[1].visibleRowOffset = 0;
@@ -815,7 +827,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      if (renderType == RENDER_HW) {
          Engine.highResMode = false;
          render3DEnabled    = false;
-@@ -144,6 +318,9 @@
+@@ -144,6 +330,9 @@
  void ProcessStageSelect()
  {
      ClearScreen(0xF0);
@@ -825,7 +837,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      keyDown.start = false;
      keyDown.B     = false;
      keyDown.up    = false;
-@@ -208,18 +385,105 @@
+@@ -208,18 +397,118 @@
  
              if (keyPress.up)
                  gameMenu[0].selection2 -= 2;
@@ -877,6 +889,19 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 +                    }
 +                    break;
 +                }
++#if defined(SCD_SDFX)
++                if (row == SCD_MENU_MUSIC) { // R17: as the Main Menu's SOUNDTRACK - kept in the save (its slot 38)
++                    if (go || side) {
++                        const int us = GetGlobalVariableByName("Options.Soundtrack") ? 0 : 1;
++                        ReadSaveRAMData();
++                        saveRAM[38] = us;
++                        SetGlobalVariableByName("Options.Soundtrack", us);
++                        WriteSaveRAMData();
++                        EditTextMenuEntry(&gameMenu[0], scd_switch_text(row), row);
++                    }
++                    break;
++                }
++#endif
 +                if (row == SCD_MENU_PLAYER || row == SCD_MENU_DEMOPAD || row == SCD_MENU_DEBUG || row == SCD_MENU_SH2 ||
 +                    row == SCD_MENU_SFX || row == SCD_MENU_WATER) { // a switch
 +                    if (go || side) {
@@ -932,7 +957,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
              if (keyPress.start || keyPress.A) {
                  if (gameMenu[0].selection2 == 9) {
                      ClearGraphicsData();
-@@ -318,14 +582,17 @@
+@@ -318,14 +607,17 @@
                  AddTextMenuEntry(&gameMenu[0], "   REGULAR");
                  AddTextMenuEntry(&gameMenu[0], " ");
                  AddTextMenuEntry(&gameMenu[0], "   SPECIAL");
@@ -952,7 +977,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  SetupTextMenu(&gameMenu[0], 0);
                  AddTextMenuEntry(&gameMenu[0], "RETRO ENGINE DEV MENU");
                  AddTextMenuEntry(&gameMenu[0], " ");
-@@ -369,11 +636,11 @@
+@@ -369,11 +661,11 @@
              if (keyPress.up)
                  gameMenu[0].selection2 -= 2;
  
@@ -966,7 +991,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  
              DrawTextMenu(&gameMenu[0], SCREEN_CENTERX - 80, 72);
              bool nextMenu = false;
-@@ -421,6 +688,11 @@
+@@ -421,6 +713,11 @@
                  stageMode                    = DEVMENU_STAGESEL;
              }
              else if (keyPress.B) {
@@ -978,7 +1003,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  SetupTextMenu(&gameMenu[0], 0);
                  AddTextMenuEntry(&gameMenu[0], "SELECT A PLAYER");
                  SetupTextMenu(&gameMenu[1], 0);
-@@ -437,6 +709,28 @@
+@@ -437,6 +734,28 @@
  
          case DEVMENU_STAGESEL: // Selecting Stage
          {
@@ -1007,7 +1032,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
              if (keyDown.down) {
                  gameMenu[1].timer += 1;
                  if (gameMenu[1].timer > 8) {
-@@ -456,6 +750,7 @@
+@@ -456,6 +775,7 @@
                      gameMenu[1].timer = 0;
                  }
              }
@@ -1015,9 +1040,20 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
              if (keyPress.down) {
                  gameMenu[1].selection1++;
                  if (gameMenu[1].selection1 - gameMenu[1].visibleRowOffset >= gameMenu[1].visibleRowCount) {
-@@ -480,7 +775,12 @@
+@@ -478,9 +798,23 @@
+             }
+ 
              DrawTextMenu(&gameMenu[0], SCREEN_CENTERX - 4, 40);
++#if defined(SCD_SDFX) // R17 (the owner, 29 Dec 2026: "Select a stage: these need a lot of help"): a short list with room between its rows
++            if (gameMenu[1].rowCount <= 9) // (the screens from one left edge; the special stages' numbers under each other at the right)
++                for (int i = 0; i < gameMenu[1].rowCount; ++i)
++                    DrawTextMenuEntry(&gameMenu[1], i, activeStageList ? SCREEN_CENTERX + 56 - 8 * gameMenu[1].entrySize[i] : SCREEN_CENTERX - 72,
++                                      64 + 16 * i, i == gameMenu[1].selection1 ? 128 : 0);
++            else
++                DrawTextMenu(&gameMenu[1], SCREEN_CENTERX + 100, 64);
++#else
              DrawTextMenu(&gameMenu[1], SCREEN_CENTERX + 100, 64);
++#endif
              if (keyPress.start || keyPress.A) {
 +#if defined(SONICCD32X)
 +                debugMode         = scdDebugSwitch; // REV R4B: the DEBUG MODE switch only (the original: A held while choosing - A chooses on this pad)
@@ -1028,7 +1064,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  stageMode         = STAGEMODE_LOAD;
                  Engine.gameMode   = ENGINE_MAINGAME;
                  stageListPosition = gameMenu[1].selection1;
-@@ -495,8 +795,7 @@
+@@ -495,8 +829,7 @@
                  AddTextMenuEntry(&gameMenu[0], "   REGULAR");
                  AddTextMenuEntry(&gameMenu[0], " ");
                  AddTextMenuEntry(&gameMenu[0], "   SPECIAL");
@@ -1038,7 +1074,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  gameMenu[0].alignment      = 0;
                  gameMenu[0].selection2     = (activeStageList << 1) + 3;
                  gameMenu[0].selection2     = gameMenu[0].selection2 == 7 ? 9 : gameMenu[0].selection2 == 9 ? 7 : gameMenu[0].selection2;
-@@ -511,6 +810,10 @@
+@@ -511,6 +844,10 @@
              DrawTextMenu(&gameMenu[0], SCREEN_CENTERX, 72);
              if (keyPress.start || keyPress.A) {
                  stageMode = DEVMENU_MAIN;
@@ -1051,7 +1087,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  AddTextMenuEntry(&gameMenu[0], " ");
 diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Drawing.cpp engine/Drawing.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Drawing.cpp	2026-10-16 05:37:05.000000000 -0700
-+++ engine/Drawing.cpp	2026-12-29 00:32:55.490164572 -0800
++++ engine/Drawing.cpp	2026-12-29 14:35:26.573890593 -0800
 @@ -15,9 +15,15 @@
  // it rather than remove it outright.
  #define DONT_USE_VIEW_ANGLE (1)
@@ -1759,7 +1795,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      Vertex *verts = (Vertex *)v;
  
      if (renderType == RENDER_SW) {
-@@ -7022,6 +7325,8 @@
+@@ -7022,12 +7325,18 @@
  
  void DrawBitmapText(void *menu, int XPos, int YPos, int scale, int spacing, int rowStart, int rowCount)
  {
@@ -1768,7 +1804,17 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      TextMenu *tMenu = (TextMenu *)menu;
      int Y           = YPos << 9;
      if (rowCount < 0)
-@@ -7052,6 +7357,14 @@
+         rowCount = tMenu->rowCount;
+     if (rowStart + rowCount > tMenu->rowCount)
+         rowCount = tMenu->rowCount - rowStart;
++#if defined(SCD_SDFX)
++    if (scdPicture && scd_pm_text((int)(tMenu - gameMenu), XPos, YPos, scale, spacing, rowStart, rowCount))
++        return; // PORT32X SDFX R17: the font made small with grey edges (the engine drops four of five of its pixels)
++#endif
+ 
+     while (rowCount > 0) {
+         int X = XPos << 9;
+@@ -7052,6 +7361,14 @@
  
  void DrawTextMenuEntry(void *menu, int rowID, int XPos, int YPos, int textHighlight)
  {
@@ -1783,7 +1829,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      TextMenu *tMenu = (TextMenu *)menu;
      int id          = tMenu->entryStart[rowID];
      for (int i = 0; i < tMenu->entrySize[rowID]; ++i) {
-@@ -7062,6 +7375,18 @@
+@@ -7062,6 +7379,18 @@
  }
  void DrawStageTextEntry(void *menu, int rowID, int XPos, int YPos, int textHighlight)
  {
@@ -1802,7 +1848,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      TextMenu *tMenu = (TextMenu *)menu;
      int id          = tMenu->entryStart[rowID];
      for (int i = 0; i < tMenu->entrySize[rowID]; ++i) {
-@@ -7077,6 +7402,8 @@
+@@ -7077,6 +7406,8 @@
  }
  void DrawBlendedTextMenuEntry(void *menu, int rowID, int XPos, int YPos, int textHighlight)
  {
@@ -1811,7 +1857,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
      TextMenu *tMenu = (TextMenu *)menu;
      int id          = tMenu->entryStart[rowID];
      for (int i = 0; i < tMenu->entrySize[rowID]; ++i) {
-@@ -7087,6 +7414,11 @@
+@@ -7087,6 +7418,11 @@
  }
  void DrawTextMenu(void *menu, int XPos, int YPos)
  {
@@ -3678,7 +3724,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  void Draw3DScene(int spriteSheetID);
 diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/Script.cpp engine/Script.cpp
 --- RSDKv3-Decompilation-master/RSDKv3/Script.cpp	2026-10-16 05:37:05.000000000 -0700
-+++ engine/Script.cpp	2026-12-29 12:46:36.338185698 -0800
++++ engine/Script.cpp	2026-12-29 15:10:50.248865831 -0800
 @@ -6,8 +6,15 @@
  ScriptFunction scriptFunctionList[FUNCTION_COUNT];
  int scriptFunctionCount = 0;
@@ -3959,54 +4005,64 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                      case VAR_ENGINELANGUAGE: scriptEng.operands[i] = Engine.language; break;
                      case VAR_OBJECTSPRITESHEET: {
                          scriptEng.operands[i] = objectScriptList[objectEntityList[arrayVal].type].spriteSheetID;
-@@ -3070,12 +3201,24 @@
+@@ -3070,21 +3201,42 @@
                  break;
              case FUNC_DRAWSPRITE:
                  opcodeSize  = 0;
 +#if defined(SCD_DRAW_SKIP)
-+                if (scdDrawSkip) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
++                if (scdDrawSkip & 1) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
 +                    scdPmPend = false;
 +                    break;
 +                }
 +#endif
                  spriteFrame = &scriptFrames[scriptInfo->frameListOffset + scriptEng.operands[0]];
-                 DrawSprite((entity->XPos >> 16) - xScrollOffset + spriteFrame->pivotX, (entity->YPos >> 16) - yScrollOffset + spriteFrame->pivotY,
+-                DrawSprite((entity->XPos >> 16) - xScrollOffset + spriteFrame->pivotX, (entity->YPos >> 16) - yScrollOffset + spriteFrame->pivotY,
++                SCD_DS((entity->XPos >> 16) - xScrollOffset + spriteFrame->pivotX, (entity->YPos >> 16) - yScrollOffset + spriteFrame->pivotY,
                             spriteFrame->width, spriteFrame->height, spriteFrame->sprX, spriteFrame->sprY, scriptInfo->spriteSheetID);
                  break;
              case FUNC_DRAWSPRITEXY:
                  opcodeSize  = 0;
 +#if defined(SCD_DRAW_SKIP)
-+                if (scdDrawSkip) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
++                if (scdDrawSkip & 1) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
 +                    scdPmPend = false;
 +                    break;
 +                }
 +#endif
                  spriteFrame = &scriptFrames[scriptInfo->frameListOffset + scriptEng.operands[0]];
-                 DrawSprite((scriptEng.operands[1] >> 16) - xScrollOffset + spriteFrame->pivotX,
+-                DrawSprite((scriptEng.operands[1] >> 16) - xScrollOffset + spriteFrame->pivotX,
++                SCD_DS((scriptEng.operands[1] >> 16) - xScrollOffset + spriteFrame->pivotX,
                             (scriptEng.operands[2] >> 16) - yScrollOffset + spriteFrame->pivotY, spriteFrame->width, spriteFrame->height,
-@@ -3083,7 +3226,16 @@
+                            spriteFrame->sprX, spriteFrame->sprY, scriptInfo->spriteSheetID);
                  break;
              case FUNC_DRAWSPRITESCREENXY:
                  opcodeSize  = 0;
 +#if defined(SCD_DRAW_SKIP)
-+                if (scdDrawSkip) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
++                if (scdDrawSkip & 1) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
 +                    scdPmPend = false;
 +                    break;
 +                }
 +#endif
                  spriteFrame = &scriptFrames[scriptInfo->frameListOffset + scriptEng.operands[0]];
+-                DrawSprite(scriptEng.operands[1] + spriteFrame->pivotX, scriptEng.operands[2] + spriteFrame->pivotY, spriteFrame->width,
 +#if RETRO_PLATFORM == RETRO_SCD32X
 +                scriptEng.operands[2] = scd_screen_y(scriptEng.operands[2], spriteFrame); // PORT32X
 +#endif
-                 DrawSprite(scriptEng.operands[1] + spriteFrame->pivotX, scriptEng.operands[2] + spriteFrame->pivotY, spriteFrame->width,
++                SCD_DS(scriptEng.operands[1] + spriteFrame->pivotX, scriptEng.operands[2] + spriteFrame->pivotY, spriteFrame->width,
                             spriteFrame->height, spriteFrame->sprX, spriteFrame->sprY, scriptInfo->spriteSheetID);
                  break;
-@@ -3093,7 +3245,16 @@
+             case FUNC_DRAWTINTRECT:
+@@ -3093,12 +3245,27 @@
                  break;
              case FUNC_DRAWNUMBERS: {
                  opcodeSize = 0;
 +#if defined(SCD_DRAW_SKIP)
-+                if (scdDrawSkip) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
++                if (scdDrawSkip & 1) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
++                    scdPmPend = false;
++                    break;
++                }
++#endif
++#if defined(SCD_DRAW_SKIP)
++                if (scdDrawSkip == 2 && scriptEng.operands[2] > SCREEN_YSIZE + 64) { // R17: a panel far below the screen (Time Attack)
 +                    scdPmPend = false;
 +                    break;
 +                }
@@ -4018,7 +4074,22 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  if (scriptEng.operands[6]) {
                      while (scriptEng.operands[4] > 0) {
                          int frameID = scriptEng.operands[3] % i / (i / 10) + scriptEng.operands[0];
-@@ -3285,12 +3446,35 @@
+                         spriteFrame = &scriptFrames[scriptInfo->frameListOffset + frameID];
+-                        DrawSprite(spriteFrame->pivotX + scriptEng.operands[1], spriteFrame->pivotY + scriptEng.operands[2], spriteFrame->width,
++                        SCD_DS(spriteFrame->pivotX + scriptEng.operands[1], spriteFrame->pivotY + scriptEng.operands[2], spriteFrame->width,
+                                    spriteFrame->height, spriteFrame->sprX, spriteFrame->sprY, scriptInfo->spriteSheetID);
+                         scriptEng.operands[1] -= scriptEng.operands[5];
+                         i *= 10;
+@@ -3113,7 +3280,7 @@
+                         if (extra >= i) {
+                             int frameID = scriptEng.operands[3] % i / (i / 10) + scriptEng.operands[0];
+                             spriteFrame = &scriptFrames[scriptInfo->frameListOffset + frameID];
+-                            DrawSprite(spriteFrame->pivotX + scriptEng.operands[1], spriteFrame->pivotY + scriptEng.operands[2], spriteFrame->width,
++                            SCD_DS(spriteFrame->pivotX + scriptEng.operands[1], spriteFrame->pivotY + scriptEng.operands[2], spriteFrame->width,
+                                        spriteFrame->height, spriteFrame->sprX, spriteFrame->sprY, scriptInfo->spriteSheetID);
+                         }
+                         scriptEng.operands[1] -= scriptEng.operands[5];
+@@ -3285,12 +3452,35 @@
              case FUNC_SPRITEFRAME:
                  opcodeSize = 0;
                  if (scriptSub == SUB_SETUP && scriptFrameCount < SPRITEFRAME_COUNT) {
@@ -4060,12 +4131,12 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                      ++scriptFrameCount;
                  }
                  break;
-@@ -3341,6 +3525,19 @@
+@@ -3341,6 +3531,19 @@
                  break;
              case FUNC_DRAWSPRITEFX:
                  opcodeSize  = 0;
 +#if defined(SCD_DRAW_SKIP)
-+                if (scdDrawSkip) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
++                if (scdDrawSkip & 1) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
 +                    scdPmPend = false;
 +                    break;
 +                }
@@ -4080,12 +4151,12 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  spriteFrame = &scriptFrames[scriptInfo->frameListOffset + scriptEng.operands[0]];
                  switch (scriptEng.operands[1]) {
                      default: break;
-@@ -3439,7 +3636,16 @@
+@@ -3439,7 +3642,16 @@
                  break;
              case FUNC_DRAWSPRITESCREENFX:
                  opcodeSize  = 0;
 +#if defined(SCD_DRAW_SKIP)
-+                if (scdDrawSkip) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
++                if (scdDrawSkip & 1) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
 +                    scdPmPend = false;
 +                    break;
 +                }
@@ -4097,7 +4168,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  switch (scriptEng.operands[1]) {
                      default: break;
                      case FX_SCALE:
-@@ -3563,6 +3769,7 @@
+@@ -3563,6 +3775,7 @@
                  opcodeSize            = 0;
                  Entity *newEnt        = &objectEntityList[scriptEng.operands[0]];
                  newEnt->type          = scriptEng.operands[1];
@@ -4105,7 +4176,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  newEnt->propertyValue = scriptEng.operands[2];
                  newEnt->XPos          = scriptEng.operands[3];
                  newEnt->YPos          = scriptEng.operands[4];
-@@ -3633,6 +3840,7 @@
+@@ -3633,6 +3846,7 @@
                      scriptEng.arrayPosition[2] = TEMPENTITY_START;
                  Entity *temp         = &objectEntityList[scriptEng.arrayPosition[2]];
                  temp->type           = scriptEng.operands[0];
@@ -4113,12 +4184,12 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  temp->propertyValue  = scriptEng.operands[1];
                  temp->XPos           = scriptEng.operands[2];
                  temp->YPos           = scriptEng.operands[3];
-@@ -3688,6 +3896,12 @@
+@@ -3688,6 +3902,12 @@
                  break;
              case FUNC_DRAWOBJECTANIMATION:
                  opcodeSize = 0;
 +#if defined(SCD_DRAW_SKIP)
-+                if (scdDrawSkip) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
++                if (scdDrawSkip & 1) { // R16: a frame that is not shown: nothing of the draw, but what it ends (scd_pm.h PM_FLUSH)
 +                    scdPmPend = false;
 +                    break;
 +                }
@@ -4126,7 +4197,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  DrawObjectAnimation(scriptInfo, entity, (entity->XPos >> 16) - xScrollOffset, (entity->YPos >> 16) - yScrollOffset);
                  break;
              case FUNC_DRAWPLAYERANIMATION:
-@@ -3769,12 +3983,22 @@
+@@ -3769,12 +3989,28 @@
                  StopSfx(globalSFXCount + scriptEng.operands[0]);
                  break;
              case FUNC_NOT: scriptEng.operands[0] = ~scriptEng.operands[0]; break;
@@ -4136,6 +4207,12 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 -                TransformVertexBuffer();
 -                Sort3DDrawList();
 -                Draw3DScene(scriptInfo->spriteSheetID);
++#if defined(SCD_DRAW_SKIP)
++                if (scdDrawSkip & 1) { // R17
++                    scdPmPend = false;
++                    break;
++                }
++#endif
 +                bool pm    = scdPicture; // REV R4C: the 32X picture mode draws the scene itself (its own transform, sort)
 +                if (pm)
 +                    scd_pm_draw3dscene(scriptInfo->spriteSheetID);
@@ -4153,7 +4230,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
              case FUNC_SETIDENTITYMATRIX:
                  opcodeSize = 0;
                  switch (scriptEng.operands[0]) {
-@@ -3897,9 +4121,24 @@
+@@ -3897,9 +4133,24 @@
                  }
                  break;
              case FUNC_GETTILELAYERENTRY:
@@ -4178,7 +4255,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  stageLayouts[scriptEng.operands[1]].tiles[scriptEng.operands[2] + 0x100 * scriptEng.operands[3]] = scriptEng.operands[0];
                  break;
              case FUNC_GETBIT: scriptEng.operands[0] = (scriptEng.operands[1] & (1 << scriptEng.operands[2])) >> scriptEng.operands[2]; break;
-@@ -3923,18 +4162,39 @@
+@@ -3923,18 +4174,39 @@
                  break;
              case FUNC_ADDDRAWLISTENTITYREF: {
                  opcodeSize                                                                                           = 0;
@@ -4220,7 +4297,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  scriptEng.operands[6] += ((scriptEng.operands[1] & 0x7F) >> 4) + 8 * ((scriptEng.operands[2] & 0x7F) >> 4);
                  int index = tiles128x128.tileIndex[scriptEng.operands[6]];
                  switch (scriptEng.operands[3]) {
-@@ -3956,9 +4216,17 @@
+@@ -3956,9 +4228,17 @@
                  Copy16x16Tile(scriptEng.operands[0], scriptEng.operands[1]);
                  break;
              case FUNC_SET16X16TILEINFO: {
@@ -4239,7 +4316,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                  scriptEng.operands[6] += ((scriptEng.operands[1] & 0x7F) >> 4) + 8 * ((scriptEng.operands[2] & 0x7F) >> 4);
                  switch (scriptEng.operands[3]) {
                      case TILEINFO_INDEX:
-@@ -4021,7 +4289,14 @@
+@@ -4021,7 +4301,14 @@
                  TextMenu *menu = &gameMenu[scriptEng.operands[1]];
                  switch (scriptEng.operands[2]) {
                      case TEXTINFO_TEXTDATA:
@@ -4254,7 +4331,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                          break;
                      case TEXTINFO_TEXTSIZE: scriptEng.operands[0] = menu->entrySize[scriptEng.operands[3]]; break;
                      case TEXTINFO_ROWCOUNT: scriptEng.operands[0] = menu->rowCount; break;
-@@ -4115,6 +4390,7 @@
+@@ -4115,6 +4402,7 @@
                      case VAR_OBJECTENTITYNO: break;
                      case VAR_OBJECTTYPE: {
                          objectEntityList[arrayVal].type = scriptEng.operands[i];
@@ -4262,7 +4339,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                          break;
                      }
                      case VAR_OBJECTPROPERTYVALUE: {
-@@ -4608,7 +4884,16 @@
+@@ -4608,7 +4896,16 @@
                      case VAR_MENU1SELECTION: gameMenu[0].selection1 = scriptEng.operands[i]; break;
                      case VAR_MENU2SELECTION: gameMenu[1].selection1 = scriptEng.operands[i]; break;
                      case VAR_TILELAYERXSIZE: stageLayouts[arrayVal].xsize = scriptEng.operands[i]; break;
@@ -4280,7 +4357,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                      case VAR_TILELAYERTYPE: stageLayouts[arrayVal].type = scriptEng.operands[i]; break;
                      case VAR_TILELAYERANGLE:
                          stageLayouts[arrayVal].angle = scriptEng.operands[i];
-@@ -4636,6 +4921,54 @@
+@@ -4636,6 +4933,54 @@
                      case VAR_VPARALLAXPARALLAXFACTOR: vParallax.parallaxFactor[arrayVal] = scriptEng.operands[i]; break;
                      case VAR_VPARALLAXSCROLLSPEED: vParallax.scrollSpeed[arrayVal] = scriptEng.operands[i]; break;
                      case VAR_VPARALLAXSCROLLPOS: vParallax.scrollPos[arrayVal] = scriptEng.operands[i]; break;
@@ -4335,7 +4412,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                      case VAR_3DSCENENOVERTICES: vertexCount = scriptEng.operands[i]; break;
                      case VAR_3DSCENENOFACES: faceCount = scriptEng.operands[i]; break;
                      case VAR_VERTEXBUFFERX: vertexBuffer[arrayVal].x = scriptEng.operands[i]; break;
-@@ -4649,12 +4982,35 @@
+@@ -4649,12 +4994,35 @@
                      case VAR_FACEBUFFERD: faceBuffer[arrayVal].d = scriptEng.operands[i]; break;
                      case VAR_FACEBUFFERFLAG: faceBuffer[arrayVal].flags = scriptEng.operands[i]; break;
                      case VAR_FACEBUFFERCOLOR: faceBuffer[arrayVal].colour = scriptEng.operands[i]; break;
@@ -4372,7 +4449,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
                      case VAR_ENGINELANGUAGE: Engine.language = scriptEng.operands[i]; break;
                      case VAR_OBJECTSPRITESHEET: {
                          objectScriptList[objectEntityList[arrayVal].type].spriteSheetID = scriptEng.operands[i];
-@@ -4704,3 +5060,165 @@
+@@ -4704,3 +5072,165 @@
          }
      }
  }
@@ -5188,8 +5265,8 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
  extern int videoFilePos;
 diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -x ScriptNative.inc -x ScriptNative.ops -x CDTracks.inc -x SFXBank.inc -x WarpCells.inc -x Script_aot.ii RSDKv3-Decompilation-master/RSDKv3/plat.hpp engine/plat.hpp
 --- RSDKv3-Decompilation-master/RSDKv3/plat.hpp	1969-12-31 16:00:00.000000000 -0800
-+++ engine/plat.hpp	2026-12-29 12:46:36.338713492 -0800
-@@ -0,0 +1,156 @@
++++ engine/plat.hpp	2026-12-29 15:10:50.250432536 -0800
+@@ -0,0 +1,167 @@
 +#ifndef PLAT_H
 +#define PLAT_H
 +// PORT32X: the platform layer of the Sega CD32X port.
@@ -5245,7 +5322,17 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 +// REV R4: the dev menu's test switches (engine/Debug.cpp sets them, the platform reads them)
 +// SDFX R16: the 32X picture mode's frames that are not shown (the picture is late: logic only) - the scenes' scripts'
 +// draw instructions then do nothing (Script.cpp SCD_DRAW_SKIP: in the scenes' own native scripts only)
-+extern unsigned char scdDrawSkip;
++extern unsigned char scdDrawSkip; // bit 0; R17: 2 - drawn in the picture mode: a plain sprite straight into the picture's list
++bool scd_pm_quick(int x, int y, int w, int h, int sx, int sy, int sheet); // true: done
++#if defined(SCD_DRAW_SKIP)
++#define SCD_DS(x, y, w, h, sx, sy, sheet)                                                        \
++    do {                                                                                         \
++        if (scdDrawSkip != 2 || !scd_pm_quick((x), (y), (w), (h), (sx), (sy), (sheet)))          \
++            DrawSprite((x), (y), (w), (h), (sx), (sy), (sheet));                                 \
++    } while (0)
++#else
++#define SCD_DS DrawSprite
++#endif
 +extern bool scdPmPend;
 +extern int scdDemoPad;     // 1: the scripted pad plays each stage from its start, until a button is pressed
 +extern int scdDebugSwitch; // 1: every stage started from the menu with the game's debug mode (B: object placement)
@@ -5297,6 +5384,7 @@ diff -ruN -x '*.vcxproj*' -x '*.rc' -x '*.ico' -x resource.h -x obj -x 'obj_*' -
 +#endif
 +void scd_pm_clear(int index);
 +void scd_pm_sprite(int XPos, int YPos, int width, int height, int sprX, int sprY, int direction, int sheetID, int alpha);
++bool scd_pm_text(int menu, int XPos, int YPos, int scale, int spacing, int rowStart, int rowCount); // SDFX R17
 +void scd_pm_sprite_scaled(int direction, int XPos, int YPos, int pivotX, int pivotY, int scaleX, int scaleY, int width, int height, int sprX,
 +                          int sprY, int sheetID);
 +void scd_pm_sprite_rotozoom(int direction, int XPos, int YPos, int pivotX, int pivotY, int sprX, int sprY, int width, int height, int rotation,

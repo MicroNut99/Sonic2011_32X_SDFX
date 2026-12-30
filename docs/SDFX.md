@@ -379,3 +379,33 @@ scenes of list 0, a time warp, the demo loop, 0 traps.
 **R14 on the console** (the owner's videos of 29 Dec 12:07-12:21; R14 by its main menu and the warp's blue white): the
 title 29.9 new pictures a second, one gap of 3 frames in each 6 s measured; the main menu 20-32; special stage 2's sky
 20, evenly.
+
+## R17 (29 Dec 2026): the D.A. Garden, the credits, the Help's text; Time Attack at the cartridge's real speed
+
+The owner's videos of R16 (29 Dec 14:13, 14:17), read at 60 pictures a second: Time Attack **20 new pictures a second**
+(gaps of 2 and 3; the emulator had said 30), the Garden 3-5, the credits 5.5 with black text, the Help's text broken.
+His words: "The windowed time attack tiles look better but need more work", "Select a stage: these need a lot of help",
+"there is zero reason why the txt cannot be super clear", "I havent found where to change the CDDA between jpn and eng".
+
+- **Use `ARES_32X_TIMING=everdrive`**, not `console`: it is fitted to the owner's console with this cartridge (its cart
+  reads are 20 % slower). It gives the Garden of R16 the 4-5 his video shows. It is still a little fast for Time Attack.
+- **Time Attack**: at that speed the first SH2 was the limit. `scd_pm_quick`: a script's plain sprite straight into the
+  list (2,000 cycles a sprite before, 170 a picture); panels below the screen and `Draw3DScene` of frames that are not
+  shown are passed over; and the first SH2, when it waits, takes rows of what the second is drawing (`KpShare`,
+  `ks_run`, `kp_help`: one from the top, one from the bottom). 30 a second at `everdrive`.
+- **The Garden's planet** (`tools/sdfx_globe.py` -> FLR/GLOBE.BIN, `gl_rows`): it was turned by one SH2 from the sprite
+  sheet, a cache line a pixel. Now from blocks of 4 x 4 pixels, three sizes, both SH2s, and only what it uncovers is put
+  back (`kp_globe`). The plane, birds and stars are calls of the list too (`rz_draw`). 4-5 -> 20-30; 5-12 while the sky
+  fades. 237 pixels at the planet's furthest tips are left out. The track's name is drawn 9 lines higher (cut in half before).
+- **The credits**: the text was black since R6 (the 68000 starts a screen with black colours, the first record brings
+  them: this screen never sent any). I saw it in R16's emulator run and took it for the test's doing. Its plasma is half
+  size each way, both SH2s.
+- **The Help** (`tools/sdfx_help.py` -> FLR/HELP.BIN): the 2011 game shrinks 45-pixel letters by leaving out pixels.
+  Now letters made for this size: Liberation Sans, 9 and 16 pixels, whole pixels only (SIL OFL). Japanese as the game's,
+  averaged.
+- **MUSIC** in the Options Menu: the same switch as Main Menu -> SOUNDTRACK (global Options.Soundtrack, save slot 38),
+  which is below the visible part of the list. The short stage lists have room between their rows.
+- `sdfx/build.sh` stops when a scene's script did not link: it had gone on with a slow interpreted one.
+
+Emulator only. Time Attack: 401 pictures redrawn on the PC from their lists, no wrong pixel (`tools/kept_check.py`; it
+does not know the Garden's and the Help's calls - those were looked at). Time warp, demo loop, all scenes of list 0: 0 traps.

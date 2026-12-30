@@ -25,6 +25,7 @@ SECTIONS {
     .text : {
         _scd_image_start = .;   /* SDFX: the engine's checksum starts here (plat_engine_sum) */
         KEEP(*(.text.entry))
+        KEEP(*(.text.*scd_pm_quick*)) /* R17: called from the scenes' files only */
         *eng/*.o(.text .text.* .gnu.linkonce.t.*)
         _scd_engine_code_end = .;   /* S7b6: the engine's own code ends here; the libraries follow */
         /* R1V: not the library helpers .sdtext takes (below) */

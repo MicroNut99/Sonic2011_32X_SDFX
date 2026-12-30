@@ -26,6 +26,43 @@ static void cr_line_table(int words) /* the back buffer's line table (8-bit pixe
     volatile unsigned short *fb = SC_FB;
     for (int y = 0; y < words && y < 256; ++y) fb[y] = (unsigned short)(0x100 + (y < 224 ? y : 223) * PL_LINE_WORDS);
 }
+#if defined(SCD_SDFX)
+/* SDFX R17 (the owner, 29 Dec: "Look bad ... Credits": 5 pictures a second on the console, the text black): the plasma
+   at half its size each way - a quarter of the pixels -, a line shown twice (the line table), both SH2s */
+static void cr_line_table2(int words)
+{
+    volatile unsigned short *fb = SC_FB;
+    for (int y = 0; y < words && y < 256; ++y) fb[y] = (unsigned short)(0x100 + ((y < 224 ? y : 223) >> 1) * PL_LINE_WORDS);
+}
+#define cr_line_table cr_line_table2
+struct CrPlasma {
+    int t1, t2, col[160];
+};
+static void cr_plasma_part(const CrPlasma *j, int part, int parts)
+{
+    for (int y = part; y < 112; y += parts) {
+        const unsigned int colb      = (unsigned int)((FCOS((j->t1 + 4 * y) * 4) << 3) + (FCOS((j->t2 + 2 * y) * 4) << 3) + (32 << 10));
+        volatile unsigned int *p     = (volatile unsigned int *)(PL_FB_BYTES + 2 * (0x100 + y * PL_LINE_WORDS));
+        const int *c                 = j->col;
+        for (int x = 80; x; --x, c += 2) {
+            const unsigned int a = (colb + (unsigned int)c[0]) >> 10 & 15, b = (colb + (unsigned int)c[1]) >> 10 & 15;
+            unsigned int v       = a << 16 | b;
+            v |= v << 8;
+            *p++ = v + 0xA0A0A0A0u;
+        }
+    }
+}
+PM_SPLIT_FN(cr_plasma_part, CrPlasma)
+static void cr_plasma() __attribute__((noinline));
+static void cr_plasma()
+{
+    CrPlasma j;
+    j.t1 = p0, j.t2 = p1;
+    for (int x = 0; x < 160; ++x) j.col[x] = (FCOS((p2 + 6 * x) * 4) << 3) + (FCOS((p3 + 4 * x) * 4) << 3);
+    PM_SPLIT(cr_plasma_part, &j);
+}
+#define plasma_draw(b) cr_plasma()
+#endif
 static void cr_row(SgbOut *o, unsigned short plane, int row, const unsigned short *names)
 {
     for (int c = 0; c < 40; ++c) sgb_write(o, (uint16_t)(plane + 2 * (row * 64 + c)), names[c]);
@@ -113,6 +150,12 @@ void plat_credits()
     lastTrack = 99;
 #endif
     unsigned int lastVb = VBLANK_COUNT;
+#if defined(SCD_SDFX)
+    unsigned int crVb = VBLANK_COUNT;
+    bool colours      = true; /* R17: the 68000 starts a screen black (R6): the first record brings the 64 colours */
+#else
+    const bool colours = false;
+#endif
     bool hide = false, lineDirty = true;
     /* REV R4C: the music from the start (MicroNut99) - the first track plays as the screen opens */
     sub_cmd(45, (unsigned short)track);
@@ -164,7 +207,11 @@ void plat_credits()
             player = 0, lineDirty = true;
         }
         plasma_draw(160); /* the back buffer's pixels (its line table after the record) */
+#if defined(SCD_SDFX)
+        for (unsigned int k = (VBLANK_COUNT - crVb) >> 1; k; --k, crVb += 2) plasma_step((int)speed); /* R17: as fast at any rate */
+#else
         plasma_step((int)speed); /* once a frame drawn, as the template's master SH2 */
+#endif
         /* the roll: a quarter pixel a vertical blank, upwards (the template's 68000 rolls it in its vertical blank; a
            plasma frame here takes about two) */
         unsigned int vb = VBLANK_COUNT;
@@ -174,7 +221,7 @@ void plat_credits()
         sgb_out_begin(&o, SGB_FB_REC, CR_REC_MAX);
         unsigned int px = roll >> 8;
         int budget = lineDirty ? 3 : 5; /* rows in one record (43 words each: it must stay in the line table's 256) */
-        for (int k = 0; k < 2 && rows * 8 <= px + 8; ++k, --budget) { /* the next picture rows, just below the screen */
+        for (int k = 0; !colours && k < 2 && rows * 8 <= px + 8; ++k, --budget) { /* the next picture rows, just below the screen */
             cr_row(&o, SGB_NAME_B, (int)((rows + 28) & 31), hide ? crBlankRow : map + (rows % rowsTotal) * 40);
             rows++;
         }
@@ -182,11 +229,20 @@ void plat_credits()
             unsigned int r = rows - redraw--;
             cr_row(&o, SGB_NAME_B, (int)((r + 28) & 31), hide ? crBlankRow : map + (r % rowsTotal) * 40);
         }
-        if (lineDirty) {
+        if (lineDirty && !colours) {
             cr_cd_line(&o, glyphBase, track);
             lineDirty = false;
         }
-        int len = sgb_out_end(&o, 0, (uint16_t)(px & 0x3FF), crZero, crZero, SCREEN_YSIZE, 0, 0, 0);
+        uint16_t cIdx[64], cCol[64];
+        int nc = 0;
+        if (colours) {
+            const unsigned short *cr = (const unsigned short *)(f + *(const unsigned int *)(f + 32));
+            for (; nc < 64; ++nc) cIdx[nc] = (uint16_t)nc, cCol[nc] = cr[nc];
+        }
+        int len = sgb_out_end(&o, 0, (uint16_t)(px & 0x3FF), crZero, crZero, SCREEN_YSIZE, cIdx, cCol, nc);
+#if defined(SCD_SDFX)
+        colours = false;
+#endif
         if (len > 0) {
             rec_handover();
             if (!menuOn)

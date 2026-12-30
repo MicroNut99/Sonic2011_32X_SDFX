@@ -911,14 +911,16 @@ static void sky_end(void)
 /* R14: the menus' background picture (FLR/MENU.BIN, tools/sdfx_menu.py) into the cart where the sky's file goes: the
    SH2 reads it there (command 80 op 11). Nothing of the Genesis's is touched. */
 static char n_mnu[13] SD_DATA = "MENU.BIN";
-static int menu_load(void) SD_ATTR;
-static int menu_load(void)
+static char n_glb[13] SD_DATA = "GLOBE.BIN";     /* R17: COMM2 bits 8-15 = 1, the D.A. Garden's planet */
+static char n_hlp[13] SD_DATA = "HELP.BIN";      /* ... 2, the Help's font */
+static int menu_load(uint16_t which) SD_ATTR;
+static int menu_load(uint16_t which)
 {
     uint16_t sr;
     uint32_t size = 0;
     int r;
     sky_end();
-    name_to(x_path, d_sky, n_mnu);
+    name_to(x_path, d_sky, which == 1 ? n_glb : which == 2 ? n_hlp : n_mnu);
     sd_park();
     RV_ON(sr);
     r = ed_init();
@@ -1069,7 +1071,7 @@ static void c_floor(void)
     else if (op == 7)
         sky_end();
     else if (op == 11)
-        COMM12 = (uint16_t)menu_load();
+        COMM12 = (uint16_t)menu_load(hi);
     else
         COMM12 = 0;                     /* 1-4: the chip's floor - there is none */
 }
