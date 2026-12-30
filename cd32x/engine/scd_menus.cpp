@@ -10,6 +10,7 @@
 // As scd_movie.cpp: behind the rest of the engine in the cart, whose code stays where it was (docs/SDFX.md R18): the
 // Makefile gives the engine's own functions other names (..._r17) and these take their places.
 #include "../../engine/RetroEngine.hpp"
+#include "../../md/md_sprites.h"
 #define MN_FN __attribute__((section("movie_text"), noinline))
 #define MN_TX __attribute__((section("movie_data")))
 void mn_sub_cmd(unsigned short cmd, unsigned short arg) __asm__("__ZL7sub_cmdtt"); /* (plat_mars.cpp's, as scd_movie.cpp) */
@@ -21,7 +22,7 @@ void ProcessStageSelect_r17();
 /* a word past the engine's zeroed arrays (engine_sdfx.ld): not cleared at the start - the upper half says it is in use */
 #define MN_WORD (*(volatile unsigned int *)0x0603D3F8)
 #define MN_TAG 0x4D4E0000u
-enum { MN_DONE = 0x0FFF /* achievements the save has not yet */, MN_CONTROLS = 0x1000, MN_LIST = 0x2000, MN_MADE = 0x4000 };
+enum { MN_DONE = 0x0FFF /* achievements the save has not yet */, MN_CONTROLS = 0x1000, MN_LIST = 0x2000, MN_MADE = 0x4000, MN_BROW = 0x8000 };
 static const int mnSlot = 47;
 static const char mnNames[12][24] MN_TX = {
     "88 Miles Per Hour", "Just One Hug is Enough", "Paradise Found", "Take the High Road", "King of the Rings", "Statue Saviour",
@@ -29,8 +30,8 @@ static const char mnNames[12][24] MN_TX = {
 };
 static const char mnText[3][16] MN_TX = { "ACHIEVEMENTS", " ", "B: MAIN MENU" };
 /* R20, the MUSIC row's four (the owner, 29 Dec: "that means there would be 4 choices"): the engine's own switch goes from
-   Japan to US and back; this adds the year - Options > MUSIC goes JAPAN 2011, US 2011, JAPAN 1993, US 1993. The Main Menu's
-   SOUNDTRACK stays Japan or US, of the year chosen here. The year is the save's slot 46 (free in the 2011 game). */
+   Japan to US and back; this adds the year - Options > MUSIC goes JAPAN 2011, US 2011, JAPAN 1993, US 1993. R21: the Main
+   Menu's SOUNDTRACK page has the four too (tools/sdfx_scripts.py). The year is the save's slot 46 (free in the 2011 game). */
 static const int mnYear = 46, mnMusicRow = 23; /* (Debug.cpp SCD_MENU_MUSIC) */
 static const char mnMusic[4][28] MN_TX = { "     MUSIC      JAPAN 2011", "     MUSIC      US 2011   ", "     MUSIC      JAPAN 1993",
                                            "     MUSIC      US 1993   " };
@@ -48,6 +49,7 @@ MN_FN static void mn_go(int position) /* a scene of the presentation list: 0 tit
     stageMode         = STAGEMODE_LOAD;
     Engine.gameMode   = ENGINE_MAINGAME;
 }
+MN_FN static void mn_title_finger();
 MN_FN void RetroEngine::Callback(int id)
 {
     switch (id) {
@@ -57,7 +59,52 @@ MN_FN void RetroEngine::Callback(int id)
         case CALLBACK_PRIVACY_SELECTED: MN_WORD = mn_word() | MN_CONTROLS; mn_go(6); break; /* (on the PC: Controls) */
         case CALLBACK_TERMS_SELECTED: MN_WORD = mn_word() & ~MN_CONTROLS; mn_go(6); break;  /* (on the PC: How to play) */
         case CALLBACK_SETTINGS_SELECTED: gameMode = ENGINE_INITDEVMENU; break;
+        case 64: mn_title_finger(); break;
+        case 63: mn_sub_cmd(63, saveRAM[mnYear] ? 1 : 0); break; /* R21: the SOUNDTRACK page's four (tools/sdfx_scripts.py) */
         default: callback_r17(this, id); break;
+    }
+}
+/* R21, the title's EngineCallback 64 (tools/sdfx_scripts.py), before Sonic's finger is drawn. The owner, 29 Dec: "There is a
+   glitch in Sonics eye" - filmed off the TV at 60 pictures a second: a broken white line beside the eye for the 8 pictures
+   his brow is up. The Genesis draws Sonic, the 32X drew the brow over him; at the right edge of what the 32X has in front
+   his console shows the next 32X pixel for a part of a pixel - there the clouds, which are under Sonic. So the brow is the
+   Genesis's as well (command 64: his sprites' other cells), and beside the finger the clouds under him are colour 0.
+   checkResult 1: the script draws the brow itself (no Genesis picture: no core, no file) */
+struct MnTtl { /* (plat_mars.cpp TtlGen's first part, in the Genesis sprite list's array) */
+    const unsigned char *file;
+    unsigned char seen, show;
+};
+extern bool mnFloorHW __asm__("__ZL7floorHW");
+extern bool mnFlrTitle __asm__("__ZL8flrTitle");
+extern bool mnSkip __asm__("__ZL6pmSkip");
+extern MdSprites mnSprites __asm__("__ZL7sprites");
+MN_FN static void mn_title_finger()
+{
+    const Entity *e = &objectEntityList[objectLoop];
+    const int f     = e->state == 1 ? e->frame : 4;
+    const bool up   = f > 7 && f < 13;
+    const MnTtl *t  = (const MnTtl *)(const void *)mnSprites.draw;
+    scriptEng.checkResult = up;
+    if (!mnFloorHW || !mnFlrTitle || t->file != (const unsigned char *)0x02380000u)
+        return;
+    const unsigned short *h = (const unsigned short *)t->file;
+    if (h[0xB0 / 2] != 0x5433 || !h[0xC6 / 2] || h[0xC6 / 2] > 8 || t->show != (h[0xB6 / 2] + 2) / 3 + 1)
+        return;
+    const unsigned int w = mn_word();
+    if (up != ((w & MN_BROW) != 0)) {
+        MN_WORD = w ^ MN_BROW;
+        mn_sub_cmd(64, up ? 1 : 0);
+    }
+    scriptEng.checkResult = 0;
+    if (mnSkip)
+        return;
+    const unsigned short *g = (const unsigned short *)(t->file + h[0xF8 / 2]);
+    int k = f < 8 ? f - 4 : f < 12 ? (f == 11 ? 1 : 10 - f) : f == 12 ? 2 : f == 13 ? 3 : f == 14 ? 2 : 1; /* (the frames 4 - 15) */
+    for (; k > 0; --k) g += 1 + g[0];
+    for (int n = *g++; n; --n) { /* (a byte 0 cannot be written there: the word) */
+        const unsigned int at      = *g++;
+        volatile unsigned short *p = (volatile unsigned short *)(0x24000200u + (at & ~1u));
+        *p                         = (unsigned short)(*p & (at & 1 ? 0xFF00 : 0x00FF));
     }
 }
 /* the scripts' LoadOnlineMenu (Userdata.hpp: both kinds end here), else the engine's own at the start */
@@ -93,7 +140,8 @@ MN_FN int scd_music_1993() { return saveRAM[mnYear] ? 1 : 0; } /* (scd_movie.cpp
 /* (scd_movie.cpp, a scene's load begins) what was earned goes into the save there: the screen is dark, no frame waits */
 MN_FN void scd_menus_loading()
 {
-    const unsigned int w = mn_word();
+    const unsigned int w = mn_word() & ~(unsigned int)MN_BROW;
+    MN_WORD = w;
     if (activeStageList == STAGELIST_PRESENTATION && stageListPosition == 0) { /* the title, the first scene after power-on: */
         ReadSaveRAMData();                                                     /* its music is the save's choice already */
         SetGlobalVariableByName(mnTrack, saveRAM[38] ? 1 : 0);

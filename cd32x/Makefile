@@ -215,7 +215,7 @@ ENGOBJS  = $(if $(CART_ED),$(B)/eng/m1_boot.o,) $(patsubst ../engine/%.cpp,$(B)/
 MV_NAMES = __ZL10slaveState __ZL8slaveSeq __ZL10padPending __ZL6padNow __ZL7floorHW __ZL8flrTitle __ZL7pmReady \
            __ZL9mdgInCart __ZL8splashUp __ZL10genesisOff __ZL10musicTrack __ZL9musicHold __ZL8musicCmd __ZL8musicArg \
            __ZL7sdfxArg __ZL15pm_buffer_setupi __ZL8pm_beginv __ZL6pm_endb __ZL7sub_cmdtt __ZL9comm_idlev __ZL8pad_takev \
-           __ZL6sd_cmdt __ZL11slave_readyv __ZL9sdfx_corev __ZL14sdfx_music_offv __ZL7name_isPKcS0_
+           __ZL6sd_cmdt __ZL6pmSkip __ZL7sprites __ZL11slave_readyv __ZL9sdfx_corev __ZL14sdfx_music_offv __ZL7name_isPKcS0_
 MV_MARS  = $(if $(SDFX),$(SH)objcopy $(addprefix --globalize-symbol=,$(MV_NAMES)) --redefine-sym __Z18plat_stage_loadingv=__Z22plat_stage_loading_r17v $@,)
 MV_VIDEO = $(if $(SDFX),$(SH)objcopy --redefine-sym __Z13PlayVideoFilePc=__Z18PlayVideoFile_nonePc $@,)
 # R19: the menus' own entries (engine/scd_menus.cpp) take these functions' places

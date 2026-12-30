@@ -168,6 +168,7 @@ static void c_save(uint16_t write) SD_ATTR;
 static void c_planes(void) SD_ATTR;
 static void c_tiles(void) SD_ATTR;
 static int sky_begin(uint16_t stage) SD_ATTR;
+static void c_eyes(void) SD_ATTR;
 static void sky_end(void) SD_ATTR;
 static void c_floor(void) SD_ATTR;
 void sd_step(void) SD_ATTR;
@@ -476,8 +477,12 @@ static void c_chunk(void)
    file takes the handle; the next piece then opens it again and sets its place. */
 #define MS_RING   0x80000UL
 #define MS_PIECE  0x2000UL
+#define MS_SMALL  0x1000UL      /* R21: one piece now and then - the ring is well filled: half of it, half as long a stop of the
+                                   SH2s (the Time Attack menu has a 25th of its time to spare, 8 KB took more) */
+extern volatile uint32_t sd_ticks;      /* crt0.s: the vertical blanks */
 #define MS_FCI    0x1000000UL
 static uint8_t  ms_on = 0, ms_loop = 0;
+static uint32_t ms_tick = 0;
 static uint32_t ms_pos = 0, ms_w = 0, ms_end = 0;      /* the file's place, the ring's, the end of the file's samples */
 static uint32_t ms_fp = 0;                              /* where the MCU's file pointer is (with sd_open -1) */
 static char     m_path[48] SD_DATA = { 1 };
@@ -528,7 +533,11 @@ static uint32_t m_next(void)
     if (!ms_on)
         return 0;
     n = ms_end - ms_pos;
-    if (n > MS_PIECE) n = MS_PIECE;
+    {
+        const uint32_t now = sd_ticks, lim = now - ms_tick < 2 ? MS_PIECE : MS_SMALL;   /* (one after the other: the ring is filling) */
+        ms_tick = now;
+        if (n > lim) n = lim;
+    }
     if (n > MS_RING - ms_w) n = MS_RING - ms_w;
     sd_park();
     RV_ON(sr);
@@ -956,6 +965,8 @@ static void sky_cram(const uint16_t *c)
 static int16_t  sky_drem = -1, sky_doff = 0;
 static uint16_t sky_pieces[2] SD_DATA = { 0, 0 };
 static uint16_t sky_piece[2][4][3] SD_DATA = { { { 0 } } };
+static uint16_t sky_eyes[1 + 3 * 8] SD_DATA = { 0 };  /* R21: the title's raised brow (tools/sdfx_title.py): how many sprites, then
+                                                           each one's place in the table, its cells without it, with it */
 static uint16_t sky_pidx[48] SD_DATA = { 0 };
 static uint32_t sky_pics = 0;           /* the swirl's pictures (the 68000's address) */
 static uint16_t sky_tick = 0;
@@ -1012,6 +1023,21 @@ static int menu_load(uint16_t which)
     return r ? 0 : 1;                   /* (no file: no fault - the SH2 draws the menus as before) */
 }
 
+/* 64  R21: COMM2 = 1: the title's Sonic with his brow up (the sprites' other cells), 0: as he was */
+static void c_eyes(void)
+{
+    uint16_t sr, k;
+    const uint16_t *e = sky_eyes + 1, on = COMM2 ? 1 : 0;
+    if (!sd_sky)
+        return;
+    __asm__ volatile("move.w %%sr,%0\n\tmove.w #0x2700,%%sr" : "=d"(sr) : : "memory", "cc");
+    for (k = sky_eyes[0]; k; k--, e += 3) {
+        VDP_CTRL = (uint16_t)(0x4000 | ((0xF800 + (e[0] << 3) + 4) & 0x3FFF));      /* video RAM 0xF800: the sprites */
+        VDP_CTRL = 3;
+        VDP_DATA = e[1 + on];
+    }
+    __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory", "cc");
+}
 static int sky_begin(uint16_t stage)
 {
     uint16_t sr, i, k, b;
@@ -1057,6 +1083,9 @@ static int sky_begin(uint16_t stage)
     }
     sky_swirl = (uint8_t)(e[2] & 1);
     for (k = 0; k < 48; k++) sky_pidx[k] = (k & 15) ? e[32 + k] : 0;
+    sky_eyes[0] = 0;
+    if (stage == 9 && e[99] <= 8)
+        for (k = 0; k < 25; k++) sky_eyes[k] = e[99 + k];
     for (b = 0; b < 2; b++) {
         sky_pieces[b] = sky_swirl ? e[6 + b] : 0;
         if (sky_pieces[b] > 4)
@@ -1239,6 +1268,8 @@ void sd_cmd(uint16_t c)
         c_mpic();
     else if (c == 63)                   /* R20: COMM2 = 1: the 1993 game's music from the next track on, 0: the 2011 one's */
         mus93 = COMM2;
+    else if (c == 64)
+        c_eyes();
     else if (c == 53)
         c_bank();
     else if (c == 56)

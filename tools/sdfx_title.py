@@ -127,32 +127,74 @@ def sky9(datafile, floor9, out):
     assert len(l2) <= 15 and len(l3) <= 15, (len(l2), len(l3))
     n2 = {c: k + 1 for k, c in enumerate(l2)}
     n3 = {c: k + 1 for k, c in enumerate(l3)}
-    lay = {2: [[0] * 128 for _ in range(128)], 3: [[0] * 128 for _ in range(128)]}
-    for cy in range(15):
-        for cx in range(13):
-            s = set(body[cy * 8 + y][cx * 8 + x] for y in range(8) for x in range(8)) - {0}
-            for y in range(8):
-                for x in range(8):
-                    v = body[cy * 8 + y][cx * 8 + x]
-                    if not v:
-                        continue
-                    if s <= set(l3):
-                        k = 3
-                    elif s <= set(l2):
-                        k = 2
-                    else:
-                        k = 3 if v in n3 else 2
-                    lay[k][cy * 8 + y][cx * 8 + x] = v
+    def layers(img):
+        lay = {2: [[0] * 128 for _ in range(128)], 3: [[0] * 128 for _ in range(128)]}
+        for cy in range(15):
+            for cx in range(13):
+                s = set(img[cy * 8 + y][cx * 8 + x] for y in range(8) for x in range(8)) - {0}
+                for y in range(8):
+                    for x in range(8):
+                        v = img[cy * 8 + y][cx * 8 + x]
+                        if not v:
+                            continue
+                        if s <= set(l3):
+                            k = 3
+                        elif s <= set(l2):
+                            k = 2
+                        else:
+                            k = 3 if v in n3 else 2
+                        lay[k][cy * 8 + y][cx * 8 + x] = v
+        return lay
+    lay = layers(body)
+    # R21: Sonic with his brow up (below)
+    brow = [r[:] for r in body]
+    for y in range(48):
+        for x in range(56):
+            if px(106 + x, 33 + y):
+                brow[24 + y][4 + x] = px(106 + x, 33 + y)
+    blay = layers(brow)
     bcells, sprites = [], []                          # (x, y, w cells, h cells, line, first cell)
     at = first + len(ecells)
     for k, nm in ((2, n2), (3, n3)):
         for (c0, w) in ((0, 4), (4, 4), (8, 4), (12, 1)):
             for (r0, h) in ((0, 4), (4, 4), (8, 4), (12, 3)):
                 cs = [cell(lay[k], r, c, nm) for c in range(c0, c0 + w) for r in range(r0, r0 + h)]
-                if not any(any(c) for c in cs):
+                if not any(any(c) for c in cs) and not any(blay[k][y][x] for y in range(8 * r0, 8 * (r0 + h)) for x in range(8 * c0, 8 * (c0 + w))):
                     continue
                 sprites.append((113 + 8 * c0, 24 + 8 * r0, w, h, k, at + len(bcells)))
                 bcells += cs
+    # R21: the raised brow (Title.gif 106, 33, 56 x 48 at 117, 48: ten vertical blanks of the finger's wag) is Sonic's own
+    # cells again with it in: the same sprites, other cells (the 68000's command 64). Drawn by the 32X over the Genesis it
+    # had a line down its right edge on the owner's console: there the 32X's next pixel shows for a part of a pixel
+    eyes = []
+    for j, (x, y, w, h, k, c) in enumerate(sprites):
+        c0, r0 = (x - 113) // 8, (y - 24) // 8
+        if c0 >= 8 or r0 >= 12:
+            assert all(blay[q][yy][x - 113:x - 113 + 8 * w] == lay[q][yy][x - 113:x - 113 + 8 * w] for q in (2, 3) for yy in range(y - 24, y - 24 + 8 * h))
+            continue
+        cs = [cell(blay[k], r, cc, n2 if k == 2 else n3) for cc in range(c0, c0 + w) for r in range(r0, r0 + h)]
+        if cs == [cell(lay[k], r, cc, n2 if k == 2 else n3) for cc in range(c0, c0 + w) for r in range(r0, r0 + h)]:
+            continue
+        eyes.append((8 + j, 0x8000 | k << 13 | c, 0x8000 | k << 13 | at + len(bcells)))
+        bcells += cs
+    have = {((x - 113) // 32, (y - 24) // 32, k) for (x, y, w, h, k, c) in sprites}
+    for q in (2, 3):
+        for yy in range(128):
+            for xx in range(128):
+                assert blay[q][yy][xx] == lay[q][yy][xx] or (xx // 32, yy // 32, q) in have
+    assert 0 < len(eyes) <= 8, len(eyes)
+    # ... and the finger's four pictures: the pixels right of an edge of it, on the clouds' lines, where the Genesis's Sonic
+    # or emblem covers the clouds: the SH2 makes them colour 0 (their white showed beside the glove, the same way)
+    solid = lambda x, y: (113 <= x < 217 and 24 <= y < 144 and body[y - 24][x - 113]) or (24 <= x < 24 + EC * 8 and 40 <= y < 192 and emb[y - 40][x - 24])
+    glove = []
+    for (dx, dy, fw, fh, sx, sy) in ((0, -38, 45, 55, 210, 203), (0, -44, 32, 61, 223, 125), (-1, -44, 25, 61, 230, 63), (-10, -44, 30, 61, 225, 1)):
+        at_ = []
+        for y in range(fh):
+            for x in range(fw):
+                X, Y = 171 + dx + x + 1, 110 + dy + y
+                if px(sx + x, sy + y) and not (x + 1 < fw and px(sx + x + 1, sy + y)) and Y < 100 and solid(X, Y):
+                    at_.append(Y * 328 + X)
+        glove.append(at_)
     # the sprite table: the planet's 8 (as sub_main.c floor_begin's), then the body's (their y 0 until shown)
     sat = b''
     nsp = 8 + len(sprites)
@@ -193,7 +235,14 @@ def sky9(datafile, floor9, out):
     o_pal = o_xf + 100
     struct.pack_into('>11H', f, 0xB0, 0x5433, o_names, EC, ER, 3, 5, 8, len(sprites), o_y, o_xf, o_pal)
     body_y = b''.join(struct.pack('>H', 128 + y) for (x, y, w, h, k, c) in sprites)
-    d = bytes(f) + blocks + b''.join(struct.pack('>H', w) for w in enames) + body_y + bytes(xfront) + bytes(pal)
+    # R21: 0xC6 how many sprites the brow changes, then for each its place in the table, its cells without and with it;
+    # 0xF8 where the glove's lists are (four, each: how many, then places in the 32X's picture, 328 bytes a line)
+    struct.pack_into('>H', f, 0xC6, len(eyes))
+    for j, e_ in enumerate(eyes):
+        struct.pack_into('>3H', f, 0xC8 + 6 * j, *e_)
+    struct.pack_into('>H', f, 0xF8, o_pal + 64)
+    gl = b''.join(struct.pack('>%dH' % (len(g) + 1), len(g), *g) for g in glove)
+    d = bytes(f) + blocks + b''.join(struct.pack('>H', w) for w in enames) + body_y + bytes(xfront) + bytes(pal) + gl
     assert 0x20 + 32 * (ns + 65 + len(ecells) + len(bcells)) <= 0xC000 and len(d) <= 0xF000, len(d)
     d += bytes(-len(d) % 4096)
     if len(d) < 0x8000:

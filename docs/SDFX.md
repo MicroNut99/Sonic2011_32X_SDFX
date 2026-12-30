@@ -494,7 +494,7 @@ achievements to Sonic only, and Tails was played.
 
 **The owner:** "Would it be possible to add the original SonicCD soundtracks?" - "So that means there would be 4 choices of
 cdda audio". Options Menu > MUSIC goes through JAPAN 2011, US 2011, JAPAN 1993, US 1993, right and left. The Main Menu's
-SOUNDTRACK (JP / US) stays, and switches inside the chosen year.
+SOUNDTRACK (JP / US) switches inside the chosen year (R21: it has the four).
 
 | Choice | Folder | Made from |
 |---|---|---|
@@ -525,3 +525,40 @@ special stage, each heard and matched against its own file; the menus' two switc
 without the two folders; the movie in both 1993 choices (2,716 of 2,727 pictures seen from the first look, two blanks each);
 Time Attack at 30; 0 traps. Not heard there: the bosses, the short tracks, zones 3 to 8 (their files are checked, the
 way they are asked for is the same).
+
+**R20 on the console** (the owner's video of 29 Dec 21:39; its sound held against the files): the title and the menu played
+JAPAN 2011, the SOUNDTRACK page's US the US 2011 track, Palmtree Panic too. The 1993 pair was not reached: "there are only
+two choices for music" - the page he used had the 2011 game's two.
+
+## R21 (29 Dec 2026): the SOUNDTRACK page's four, the line beside Sonic's eye, Time Attack's even 30
+
+**The page.** Two rows, 2011 and 1993, JP and US in each; up / down the year, left / right the country, A or START plays and
+keeps it. It is an object of the menu scene's own script: `tools/sdfx_scripts.py` writes it again behind the scene's code (a
+small assembler for the engine's bytecode) into a copy of `Data.rsdk` that only the scenes' images are made from. Its two
+year labels are drawn into the menu sheet's free part, with a 3 of their own: the game's reads as an 8 on a TV. The Options
+Menu's MUSIC row stays.
+
+**The line beside the eye.** The owner: "There is a glitch in Sonics eye that could only be seen after the encoder was
+removed" - his phone's videos of the TV, the last four 4K at 60 pictures a second. While the finger wags, a broken white
+line, one pixel wide, stands right of the eye for 8 pictures.
+
+- The game lifts Sonic's brow then: a 56 x 48 picture at 117, 48. The Genesis draws Sonic, the 32X drew the brow over him.
+- **At the right edge of what the 32X has in front, his console shows the next 32X pixel for a part of a pixel.** There the
+  next pixels are the clouds, under Sonic and unseen: white where a cloud is, nothing where the sky is. The glove's right
+  edge shows it too: white dots on the clouds' lines, black ones (colour 0) below them. Neither the emulator nor his
+  capture device shows it.
+- Now the Genesis draws the brow: Sonic's sprites, six of them with other cells for those pictures (`FLR/SKY9.BIN`, the
+  68000's command 64). The brow's duller rectangle (the two chips' colours differ) is gone with it.
+- Beside the finger the clouds under Sonic are made colour 0 (`EngineCallback 64` in the title's script; `scd_menus.cpp`
+  `mn_title_finger`).
+- **The rule for later:** nothing bright in the 32X's picture, behind the Genesis, right of a front 32X edge.
+
+**Time Attack.** Its pictures need 96 % of two vertical blanks, and the music's next 8 KB from the card stop both SH2s for
+more than the rest. Whether it showed was luck: R21's first build had 15 long and 15 short pictures in 124, R20 one or two.
+Now a single piece is 4 KB (`MS_SMALL`), and 8 KB only when one follows the other (the ring is filling): 403 to 407 pictures
+of two blanks each, no long, no short one, from three start times.
+
+Emulator only: the page's four by sound, the save, the title's stray pixels counted in every picture (R20: up to 51, the
+line in 10; R21: 0), the brow, 45 s of music without a break in an act, a special stage and the Garden, 0 traps.
+
+Open: an act's load is 110 vertical blanks dark, and one time in three 134 (R20 the same).

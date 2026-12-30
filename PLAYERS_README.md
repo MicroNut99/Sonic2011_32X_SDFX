@@ -71,9 +71,9 @@ In a special stage: left and right steer, a jump button jumps.
 From the title, **Start** opens the Main Menu: start or continue a save, time attack, and the rest of the
 2011 game's menu.
 
-**The soundtrack.** Main Menu -> **HELP & OPTIONS** -> **SETTINGS** -> **MUSIC**, left or right: **JAPAN 2011**, **US 2011**,
-**JAPAN 1993**, **US 1993**. It is saved, and is heard from the next piece of music on. Main Menu -> **SOUNDTRACK** switches
-between the Japanese / European and the US music of the chosen year. With JAPAN 1993 the opening movie has its song sung.
+**The soundtrack.** Main Menu -> **SOUNDTRACK** has four: the 2011 and the 1993 game's music, each Japanese / European (JP) or
+US. Up and down choose the year, left and right the country, **A** or **Start** plays it. The choice is kept in your save. With
+JP of 1993 the opening movie has its song sung. (Main Menu -> **HELP & OPTIONS** -> **SETTINGS** -> **MUSIC** is the same choice.)
 
 **Saving.** The game saves by itself into `SONICCD.SAV` in the folder. To keep a backup, copy that one file.
 To start over, replace it with the one from a fresh build.
