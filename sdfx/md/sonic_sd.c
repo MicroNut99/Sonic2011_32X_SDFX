@@ -97,6 +97,9 @@ static char n_sav[13] SD_DATA = "SONICCD.SAV";
 static char n_sky[13] SD_DATA = "SKY0.BIN";
 static char n_mov[13] SD_DATA = "MOV0.BIN";
 static char d_mov[8] SD_DATA = "MOV/";
+static char d_musj[8] SD_DATA = "MUSJ/";   /* R20: the 1993 game's: Japan's, */
+static char d_muss[8] SD_DATA = "MUSS/";   /*      the US one's (command 63) */
+static uint16_t mus93 = 0;
 static char n_ttl[13] SD_DATA = "TTLC.BIN";
 static char d_sky[8] SD_DATA = "FLR/";
 static uint16_t sky_regs[16] SD_DATA = {
@@ -581,13 +584,17 @@ static void c_music(void)
         n_mus[3] = (char)('0' + t10);
         n_mus[4] = (char)('0' + (t - (t10 << 3) - (t10 << 1)));
     }
-    name_to(m_path, us ? d_musu : d_music, n_mus);
+    name_to(m_path, mus93 ? (us ? d_muss : d_musj) : us ? d_musu : d_music, n_mus);
 
     sd_park();
     RV_ON(sr);
     r = ed_init();
     if (!r)
         r = m_piece(0, 0, h, 0);
+    if (r && mus93 && sd_ready) {       /* not in the 1993 set (Time Attack's; or no such folder on the card): 2011's */
+        name_to(m_path, us ? d_musu : d_music, n_mus);
+        r = m_piece(0, 0, h, 0);
+    }
     if (r && us && sd_ready) {          /* no US file on the card: the track of the other soundtrack */
         name_to(m_path, d_music, n_mus);
         r = m_piece(0, 0, h, 0);
@@ -1230,6 +1237,8 @@ void sd_cmd(uint16_t c)
         c_movie();
     else if (c == 62)
         c_mpic();
+    else if (c == 63)                   /* R20: COMM2 = 1: the 1993 game's music from the next track on, 0: the 2011 one's */
+        mus93 = COMM2;
     else if (c == 53)
         c_bank();
     else if (c == 56)

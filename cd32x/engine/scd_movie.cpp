@@ -160,9 +160,12 @@ MV_FN static unsigned int mv_pad(unsigned int *held) /* the buttons pressed sinc
     *held = now;
     return now & ~was;
 }
+int scd_music_1993(); /* (scd_menus.cpp) */
 MV_FN static bool movie_play(int number) /* false: it is not on the card */
 {
     const bool us = GetGlobalVariableByName(mvGlobal[0]) != 0;
+    if (number == 0 && !us && scd_music_1993())
+        number = 4; /* R20: the opening with its song as it was sung */
     if (sdfx_core())
         sdfx_music_off();
     comm_idle();
@@ -170,7 +173,15 @@ MV_FN static bool movie_play(int number) /* false: it is not on the card */
     SC_COMM8_32 = 0;
     if (sd_cmd(61) < 0)
         return false;
-    const int count = (int)SC_COMM8_32;
+    int count = (int)SC_COMM8_32;
+    if (!count && number == 4) { /* (no 1993 opening on the card: the 2011 one) */
+        comm_idle();
+        SC_COMM2    = (unsigned short)(us ? 0x2000 : 0);
+        SC_COMM8_32 = 0;
+        if (sd_cmd(61) < 0)
+            return false;
+        count = (int)SC_COMM8_32;
+    }
     if (count < MV_SLOTS)
         return false;
     const unsigned short side = MARS_VDP_FBCTL & 1; /* (a scene's layouts are in the frame buffer: the same side back) */

@@ -9,7 +9,7 @@ Release R4, 28 Dec 2026. This is the guide for playing it. How it is built and h
 |---|---|
 | Console | A Sega Genesis / Mega Drive with a **32X** attached. No Sega CD. |
 | Flash cart | A **Mega EverDrive PRO**. No other cart will run it: the game reads its files through the PRO's processor and gets its sound and its special-stage floor from the PRO's FPGA. |
-| SD card | About 720 MB free for the game's folder. |
+| SD card | About 1.5 GB free for the game's folder. |
 | Controller | A three-button or six-button pad in port 1. |
 | The game | **Your own copy of Sonic CD (2011)** from Steam. Its `Data.rsdk` is what the game folder is made from. Nothing of the game is in this repository. |
 
@@ -23,6 +23,14 @@ sh sdfx/build.sh /path/to/Data.rsdk out
 
 That makes `out/Sonic2011_32X_SDFX/`. It takes about ten minutes.
 
+The 1993 game's music is not in the 2011 game. From your own copies (`<data>` is the build's game data folder), if you want it:
+
+```
+python3 tools/sdfx_discmusic.py us "<the Sega CD disc's tracks, ... 02.mp3 to 35.mp3>" <data>/music out/Sonic2011_32X_SDFX/MUSS
+python3 tools/sdfx_discmusic.py jp "<the Japanese soundtrack, named by its titles>"    <data>/music out/Sonic2011_32X_SDFX/MUSJ
+python3 tools/sdfx_movie.py --song out/Sonic2011_32X_SDFX/MOV/MOV0.BIN "<the song>" 0.15 out/Sonic2011_32X_SDFX/MOV/MOV4.BIN
+```
+
 ## Putting it on the card
 
 Copy the whole folder `Sonic2011_32X_SDFX` to the SD card, anywhere you like. Keep everything in it together:
@@ -32,7 +40,8 @@ Sonic2011_32X_SDFX/
   Sonic2011_32X_SDFX.32x    the game - this is what you start
   mega-pro.rbf              the core for the PRO; it must stay beside the .32x
   IMG/  MDG/  FLR/          the scenes, the levels, the special stages
-  MUS/  MUSU/               the two soundtracks
+  MUS/  MUSU/               the 2011 game's two soundtracks (Japan, US)
+  MUSJ/  MUSS/              the 1993 game's two (Japan, US); may be left out
   MOV/                      the opening movie
   SFXBANK.BIN               the sound effects
   SONICCD.SAV               your save
@@ -62,8 +71,9 @@ In a special stage: left and right steer, a jump button jumps.
 From the title, **Start** opens the Main Menu: start or continue a save, time attack, and the rest of the
 2011 game's menu.
 
-**The soundtrack.** Main Menu -> **SOUNDTRACK** switches between the Japanese / European and the US music.
-Both are on the card; the choice is kept in your save.
+**The soundtrack.** Main Menu -> **HELP & OPTIONS** -> **SETTINGS** -> **MUSIC**, left or right: **JAPAN 2011**, **US 2011**,
+**JAPAN 1993**, **US 1993**. It is saved, and is heard from the next piece of music on. Main Menu -> **SOUNDTRACK** switches
+between the Japanese / European and the US music of the chosen year. With JAPAN 1993 the opening movie has its song sung.
 
 **Saving.** The game saves by itself into `SONICCD.SAV` in the folder. To keep a backup, copy that one file.
 To start over, replace it with the one from a fresh build.
@@ -102,7 +112,7 @@ SETTINGS. **B** goes to the Main Menu.
 | The game starts but there is no sound | The core did not load: the same check. The stock PRO core plays no music for this game. |
 | It stops at a black screen between scenes | A file is missing or the card had a read error. Copy the folder again; try another card. There is no error message on screen yet. |
 | The save is gone | `SONICCD.SAV` was replaced when you copied a new build over the folder. Copy your backup of it back. |
-| An update | Copy the new files over the old folder. `MUS`, `MUSU`, `MOV` and `SONICCD.SAV` only need copying again if the update says so. |
+| An update | Copy the new files over the old folder. `MUS`, `MUSU`, `MUSJ`, `MUSS`, `MOV` and `SONICCD.SAV` only need copying again if the update says so. |
 
 ## Thanks
 

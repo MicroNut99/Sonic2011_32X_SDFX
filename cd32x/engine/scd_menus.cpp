@@ -12,6 +12,7 @@
 #include "../../engine/RetroEngine.hpp"
 #define MN_FN __attribute__((section("movie_text"), noinline))
 #define MN_TX __attribute__((section("movie_data")))
+void mn_sub_cmd(unsigned short cmd, unsigned short arg) __asm__("__ZL7sub_cmdtt"); /* (plat_mars.cpp's, as scd_movie.cpp) */
 void callback_r17(RetroEngine *e, int id) __asm__("__ZN11RetroEngine12Callback_r17Ei");
 void ReadUserdata_r17();
 void SetAchievement_r17(int id, int done);
@@ -27,6 +28,13 @@ static const char mnNames[12][24] MN_TX = {
     "Heavy Metal", "All Stages Clear", "Treasure Hunter", "Dr Eggman Got Served", "Just In Time", "Saviour of the Planet",
 };
 static const char mnText[3][16] MN_TX = { "ACHIEVEMENTS", " ", "B: MAIN MENU" };
+/* R20, the MUSIC row's four (the owner, 29 Dec: "that means there would be 4 choices"): the engine's own switch goes from
+   Japan to US and back; this adds the year - Options > MUSIC goes JAPAN 2011, US 2011, JAPAN 1993, US 1993. The Main Menu's
+   SOUNDTRACK stays Japan or US, of the year chosen here. The year is the save's slot 46 (free in the 2011 game). */
+static const int mnYear = 46, mnMusicRow = 23; /* (Debug.cpp SCD_MENU_MUSIC) */
+static const char mnMusic[4][28] MN_TX = { "     MUSIC      JAPAN 2011", "     MUSIC      US 2011   ", "     MUSIC      JAPAN 1993",
+                                           "     MUSIC      US 1993   " };
+static const char mnTrack[] MN_TX = "Options.Soundtrack";
 static const char mnAttract[] MN_TX = "Options.AttractMode";
 MN_FN static unsigned int mn_word()
 {
@@ -74,10 +82,23 @@ MN_FN void SetAchievement(int id, int done)
         MN_WORD = mn_word() | 1u << id;
     SetAchievement_r17(id, done);
 }
+MN_FN static void mn_music_row()
+{
+    if (gameMenu[0].rowCount <= mnMusicRow)
+        return;
+    gameMenu[0].entryStart[mnMusicRow] = TEXTDATA_COUNT - 32; /* (longer than the row's own place) */
+    EditTextMenuEntry(&gameMenu[0], mnMusic[(saveRAM[mnYear] ? 2 : 0) + (GetGlobalVariableByName(mnTrack) ? 1 : 0)], mnMusicRow);
+}
+MN_FN int scd_music_1993() { return saveRAM[mnYear] ? 1 : 0; } /* (scd_movie.cpp: which opening) */
 /* (scd_movie.cpp, a scene's load begins) what was earned goes into the save there: the screen is dark, no frame waits */
 MN_FN void scd_menus_loading()
 {
     const unsigned int w = mn_word();
+    if (activeStageList == STAGELIST_PRESENTATION && stageListPosition == 0) { /* the title, the first scene after power-on: */
+        ReadSaveRAMData();                                                     /* its music is the save's choice already */
+        SetGlobalVariableByName(mnTrack, saveRAM[38] ? 1 : 0);
+    }
+    mn_sub_cmd(63, saveRAM[mnYear] ? 1 : 0);
     if (!(w & MN_DONE))
         return;
     ReadSaveRAMData();
@@ -126,7 +147,21 @@ MN_FN void ProcessStageSelect()
 {
     const int was = stageMode;
     if (was != DEVMENU_SCRIPTERROR || !(mn_word() & MN_LIST)) {
+        const int us = GetGlobalVariableByName(mnTrack) ? 1 : 0;
+        if (was == DEVMENU_MAIN)
+            mn_music_row();
         ProcessStageSelect_r17();
+        if (was == DEVMENU_MAIN && stageMode == DEVMENU_MAIN) {
+            const int now = GetGlobalVariableByName(mnTrack) ? 1 : 0;
+            if (now != us) { /* switched: over the end of the two, the other year */
+                if (keyPress.left ? now : !now) {
+                    saveRAM[mnYear] = saveRAM[mnYear] ? 0 : 1;
+                    WriteSaveRAMData();
+                }
+                mn_sub_cmd(63, saveRAM[mnYear] ? 1 : 0);
+            }
+            mn_music_row();
+        }
         if (was == DEVMENU_MAIN && stageMode == DEVMENU_MAIN && Engine.gameMode == ENGINE_DEVMENU && keyPress.B) { /* (B did
                                                                        nothing in the Options Menu) */
             ClearGraphicsData();

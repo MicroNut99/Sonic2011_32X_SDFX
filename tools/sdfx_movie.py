@@ -2,6 +2,9 @@
 """SDFX R18: a movie of the 2011 game (videos/*.ogv, 640 x 368, 30 a second) -> the card's MOV/MOVn.BIN.
 
   sdfx_movie.py <movie.ogv> <out MOVn.BIN>      (n: 0 Opening, 1 Pencil_Test, 2 Good_Ending, 3 Bad_Ending)
+  sdfx_movie.py --song <MOV0.BIN> <audio file> <seconds of it before the film starts> <out MOV4.BIN>
+                                                (R20: the 1993 opening, "You Can Do Anything" as it was sung: the
+                                                 Japanese soundtrack's place in a copy of the film)
 
 320 x 184, every one of the movie's 30 pictures a second; both soundtracks (the .ogv has two), stereo 44,100 Hz in the
 sound core's 8-bit code. Movies for a 1x CD drive are held to some 620 kbit/s; the owner, 29 Dec: "Lets bump that up for
@@ -19,7 +22,23 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 FB = 320 * 184 * 3
 
+def song(mov, audio, skip, out):
+    m = bytearray(open(mov, 'rb').read()); n = struct.unpack('>I', m[4:8])[0]
+    t = tempfile.mkdtemp(); a8 = os.path.join(t, 'a8'); subprocess.check_call(['cc', '-O2', '-o', a8, os.path.join(HERE, 'sdfx_a8_enc.c')])
+    x = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-ss', skip, '-i', audio, '-ac', '2', '-ar', '44100', '-f', 's16le', '-'], stdout=subprocess.PIPE, check=True).stdout, '<i2').reshape(-1, 2)
+    y = np.zeros((1470 * n, 2), np.float32); k = min(len(x), len(y)); y[:k] = x[:k]
+    y *= min(1.0, 4600.0 / max(1.0, float(np.sqrt((y ** 2).mean()))))      # (as loud as the film's own)
+    y[-4410:] *= np.linspace(1, 0, 4410)[:, None]; y = np.round(y).astype('<i2')
+    side = [np.frombuffer(subprocess.run([a8, '8'], input=np.ascontiguousarray(y[:, c]).tobytes(), stdout=subprocess.PIPE, check=True).stdout, np.uint8) for c in (0, 1)]
+    d = b'MU\0\7' + struct.pack('>I', len(y)) + np.stack(side, 1).reshape(-1).tobytes() + bytes(8192)
+    need = lambda k: (8 + 2940 * k + 4095) // 4096 if k else 0
+    for k in range(n):
+        a = need(k)
+        if need(k + 1) > a: m[4096 + 40960 * k:8192 + 40960 * k] = d[a * 4096:a * 4096 + 4096]
+    open(out, 'wb').write(m); print('    %s: the film with %s' % (os.path.basename(out), os.path.basename(audio)))
+
 def main():
+    if sys.argv[1:2] == ['--song']: return song(*sys.argv[2:6])
     src, out = sys.argv[1:3]
     t = tempfile.mkdtemp()
     enc, a8 = os.path.join(t, 'menc'), os.path.join(t, 'a8')

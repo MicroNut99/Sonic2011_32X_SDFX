@@ -484,3 +484,44 @@ As R18: the new code is behind the engine, and the engine's own is the same to t
 constant (`cd32x/Makefile`, `--redefine-sym`). RAM: the last word but one before the stack (`MN_WORD`).
 
 Emulator only: each entry there and back, all nine pages, two achievements over a power-off, Time Attack at 30, 0 traps.
+
+**R19 on the console** (the owner's videos of 29 Dec 20:20, 20:26, 20:28, 20:33): SETTINGS, ACHIEVEMENTS, HOW TO PLAY with
+all its pages, CONTROLS and LEADERBOARDS open and come back; the time warp is clean (about 2.6 s of white while the zone
+loads); the movie plays from the title and returns to it. "88 Miles Per Hour" was not given: the game's scripts give
+achievements to Sonic only, and Tails was played.
+
+## R20 (29 Dec 2026): four soundtracks
+
+**The owner:** "Would it be possible to add the original SonicCD soundtracks?" - "So that means there would be 4 choices of
+cdda audio". Options Menu > MUSIC goes through JAPAN 2011, US 2011, JAPAN 1993, US 1993, right and left. The Main Menu's
+SOUNDTRACK (JP / US) stays, and switches inside the chosen year.
+
+| Choice | Folder | Made from |
+|---|---|---|
+| JAPAN 2011, US 2011 | `MUS`, `MUSU` | the 2011 game, as before |
+| US 1993 | `MUSS`, 30 tracks | the tracks of the Sega CD disc (the owner's MP3 set, 22 kHz) |
+| JAPAN 1993 | `MUSJ`, 37 tracks | the Japanese soundtrack (the owner's set, named by titles) |
+
+`tools/sdfx_discmusic.py` makes both. Every file is checked by its sound against the 2011 track of its number.
+
+- **The US music is the same recording in both games** (likeness 0.87 - 1.00). 1993's differs in its sound quality only.
+- **The Japanese music is not** (0.15 - 0.92): other mixes. A real choice.
+- The Japanese files play an act's loop two or three times and fade. The loop is found by the sound (62.7 - 122.0 s,
+  likeness 0.93 and up) and the file cut to one. What comes before a loop is played again with it, as with the 2011 tracks.
+- **The Past** has one mix for both countries (the 2011 game too marks no US version): US 1993 plays `MUSJ`'s.
+- **Time Attack's menu** is the 2011 game's own: its track plays in all four. A track or a folder that is not on the card
+  falls back to the 2011 one of the same country.
+
+**The opening** in JAPAN 1993 is `MOV4.BIN`: the film with "Sonic - You Can Do Anything" as it was sung (`sdfx_movie.py
+--song`; the song starts 0.15 s into its file, by its onsets against the film's own Japanese track). No such file: `MOV0`.
+
+**How**: command 63 tells the 68000 the year; `c_music` picks the folder. The year is the save's slot 46 (free in the 2011
+game), the country the game's own slot 38. The switch is in `scd_menus.cpp`, behind the engine: the engine's own bytes are
+R19's but for calls' addresses. New: the title right after power-on plays the saved choice; up to R19 it was Japan's until
+the menu had been opened once.
+
+Emulator only (everdrive timing): the four at power-on, in Palmtree Panic's Present, Past, Good and Bad Future and in the
+special stage, each heard and matched against its own file; the menus' two switches; the save over a power-off; the card
+without the two folders; the movie in both 1993 choices (2,716 of 2,727 pictures seen from the first look, two blanks each);
+Time Attack at 30; 0 traps. Not heard there: the bosses, the short tracks, zones 3 to 8 (their files are checked, the
+way they are asked for is the same).
