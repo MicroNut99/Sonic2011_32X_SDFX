@@ -13,6 +13,7 @@ Sonic2011_32X_SDFX/
   FLR/SKY<n>.BIN           the special stages' skies      FLR/TTLC.BIN   the title's clouds as tiles for the core
   SFXBANK.BIN              72 effects, 22,050 Hz        MUS/MUSnn.BIN   38 tracks, 44,100 Hz stereo
   MUSU/MUSnn.BIN           the US soundtrack's 30 tracks (Main Menu -> SOUNDTRACK)
+  MOV/MOV0.BIN             the opening movie (R18)
   SONICCD.SAV              the save
 ```
 
@@ -263,7 +264,7 @@ console.
 Why not 60: 32,000 cloud pixels are read over the cart's bus every picture; that copy and the wait for the blank are
 the master SH2's time now.
 
-**The 2011 game's videos** (the owner, 29 Dec: "Why doesnt the Sega Atrack video play?"): the port has no video
+**The 2011 game's videos** (R18 has the opening; the owner, 29 Dec: "Why doesnt the Sega Atrack video play?"): the port has no video
 player (`engine/Video.cpp` logs and skips). The opening and the endings are `.ogv` files beside `Data.rsdk`, not in
 it. The plan when it is taken up: a stream converted at build time and played from the card with commands 38 / 46,
 240 x 150 unstretched, 620 kbps or less, the sound 0.3 s early - the settings the owner found on his console with
@@ -409,3 +410,41 @@ His words: "The windowed time attack tiles look better but need more work", "Sel
 
 Emulator only. Time Attack: 401 pictures redrawn on the PC from their lists, no wrong pixel (`tools/kept_check.py`; it
 does not know the Garden's and the Help's calls - those were looked at). Time warp, demo loop, all scenes of list 0: 0 traps.
+
+## R18 (29 Dec 2026): the opening movie
+
+The owner, 29 Dec: "Why doesnt the Sega Atrack video play?", "That was for the 1x cdrom. Lets bump that up for the SDCard
+speed.", "please convert the video".
+
+**Where it plays.** The 2011 game's scripts ask for `Opening` when a new game starts (an empty save slot, Sonic) and in
+the Extras; its title only ever shows demos. Here the title does it too, as the owner expects of the Sega CD game: left
+alone, the title shows the movie, the next time a demo, and so on in turn. A, B, C or START ends it.
+
+**The file** (`tools/sdfx_movie.py`, `tools/sdfx_movie_enc.c`; made from `videos/Opening.ogv`, for the card only):
+320 x 184, all 2,727 pictures at 30 a second, both soundtracks, 107 MB, 1.2 MB a second.
+
+| | |
+|---|---|
+| a picture | 255 colours of its own (15 bits), four codebooks of 256 pixel pairs - 46 lines each -, a byte a pair: 32 KB |
+| sound | the sound core's 8-bit code, stereo 44,100 Hz, 4 KB pieces |
+| a record | 40 KB: a piece of the Japanese sound, the picture, a piece of the US sound. The MCU reads on from where it is: a place far away in a 107 MB file costs a walk along the file system's chain |
+
+**The player** (`cd32x/engine/scd_movie.cpp`; commands 61 and 62 in `sdfx/md/sonic_sd.c`). The MCU copies a record in one
+go, the picture to cart 0x380000 (14 places), the sound into the core's ring; 13 pictures are kept ahead. Both SH2s
+decode a picture, one from the top line, one from the bottom, until they meet: 11 ms. It is shown at a vertical blank, its
+colours in the same one. The clock is the core's place in the sound.
+
+**Why the player is a file of its own.** Written into `plat_mars.cpp` it moved the menus' drawing code in the cart, and the
+Time Attack menu's even 30 pictures a second (gaps 2, 2, 2) became 2, 3, 1, 2, 3, 1: which code shares a line of the SH2's
+4 KB cache changed. The player is now behind everything else (`engine_sdfx.ld` `.movie`), uses `plat_mars.o`'s own names
+by `objcopy`, and the engine before it is R17's byte for byte but for two calls' addresses. **A later change to
+`plat_mars.cpp` can do the same to the menus: compare the gaps, not only the mean.**
+
+Emulator only, at the everdrive timing with the card at 5,000 KB/s (the console's measured 32 KB in 7 ms): all pictures
+in order, two blanks each (one blank now and then: 59.92 blanks against 30 pictures a second), pixels and colours of 180
+frames in a row checked, the sound within a frame of the picture from 3 s to 84 s, the US soundtrack too. The card may be
+slower than measured: 3,000 KB/s still shows every picture on time, 2,000 is uneven, 1,500 leaves pictures out. Title ->
+movie -> title -> demo -> title, a skip, a new game with the movie: 0 traps. Time Attack as R17.
+
+`Good_Ending`, `Bad_Ending` and `Pencil_Test` are not made yet (their numbers are 2, 3 and 1; `sdfx/build.sh` makes those
+it finds in `videos/`); without its file a movie is passed over as before.

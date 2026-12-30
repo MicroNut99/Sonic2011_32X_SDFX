@@ -19,7 +19,7 @@ GD="$(readlink -f "${GD:-$ROOT/game_data}")"; JOBS="${JOBS:-2}"; VERSION="${VERS
 CARD="$OUT/Sonic2011_32X_SDFX"; B="$ROOT/cd32x/build_engine_sdfx"
 skip() { case " $SKIP " in *" $1 "*) return 0;; esac; return 1; }
 cd "$ROOT"
-mkdir -p "$OUT/log" "$CARD/IMG" "$CARD/MDG" "$CARD/MUS" "$CARD/MUSU" "$CARD/FLR"
+mkdir -p "$OUT/log" "$CARD/IMG" "$CARD/MDG" "$CARD/MUS" "$CARD/MUSU" "$CARD/FLR" "$CARD/MOV"
 
 echo "== 1. the engine's source (original + patches/engine.patch)"
 [ -d engine ] || sh tools/setup_engine.sh > "$OUT/log/setup.log" 2>&1
@@ -88,6 +88,12 @@ python3 tools/sdfx_title.py --sky9 "$DATA" "$GD/FLOOR9.BIN" "$CARD/FLR/SKY9.BIN"
 python3 tools/sdfx_menu.py "$DATA" "$CARD/FLR/MENU.BIN"
 python3 tools/sdfx_globe.py "$DATA" "$CARD/FLR/GLOBE.BIN"
 python3 tools/sdfx_help.py "$DATA" "$CARD/FLR/HELP.BIN"
+# R18: the game's movies (videos/ beside Data.rsdk) - minutes of work each: made once
+k=0; for v in Opening Pencil_Test Good_Ending Bad_Ending; do
+    V="$(dirname "$DATA")/videos/$v.ogv"
+    if [ -f "$V" ] && [ ! -f "$CARD/MOV/MOV$k.BIN" ]; then python3 tools/sdfx_movie.py "$V" "$CARD/MOV/MOV$k.BIN"; fi
+    k=$((k + 1))
+done
 [ -f "$CARD/SONICCD.SAV" ] || python3 tools/sdfx_rom.py --sav "$CARD/SONICCD.SAV"
 if skip music && [ -f "$CARD/MUS/MUS02.BIN" ]; then python3 tools/sdfx_audio.py "$DATA" "$GD" "$CARD" --no-music
 else python3 tools/sdfx_audio.py "$DATA" "$GD" "$CARD"; fi

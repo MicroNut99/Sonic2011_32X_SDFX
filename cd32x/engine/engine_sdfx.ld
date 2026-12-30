@@ -63,6 +63,9 @@ SECTIONS {
         _scd_sdtext_end = .;
     } > sdram AT > cart
     _scd_sdtext_load = LOADADDR(.sdtext);
+    /* SDFX R18: the movies (cd32x/engine/scd_movie.inc), behind everything else in the cart: the code and data before it
+       stay where they were */
+    .movie ALIGN(_scd_sdtext_load + (_scd_sdtext_end - _scd_sdtext_start), 16) : { KEEP(*(movie_text)) *(movie_data) . = ALIGN(16); _scd_movie_end = .; } > cart AT > cart
     .bss (NOLOAD) : {
         _scd_bss_start = .;
         *(.bss .bss.* .sbss .sbss.* COMMON)
@@ -74,6 +77,8 @@ SECTIONS {
     ASSERT(_end <= 0x0603D400, "engine RAM too big: data + zeroed arrays reach the stack (S7e: no heap any more; R1W: 8 KB stack)")
     ASSERT(_scd_data_load + (_scd_data_end - _scd_data_start) <= 0x02080000, "engine image over 512 KB (cart slots 0-3)")
     ASSERT(_scd_sdtext_load + (_scd_sdtext_end - _scd_sdtext_start) <= 0x02080000, "engine image over 512 KB (cart slots 0-3)")
+    ASSERT(_scd_movie_end <= 0x02080000, "engine image over 512 KB (R18: the movies' code)")
+    ASSERT(_end <= 0x0603D3FC, "R18: the last word before the stack is scd_movie.inc's MV_TURN")
     ASSERT(_scd_sdtext_load >= _scd_data_load + (_scd_data_end - _scd_data_start), "R1V: .sdtext's cart copy overlaps .data's")
     /DISCARD/ : { *(.eh_frame .eh_frame_hdr .comment .note*) }
 }

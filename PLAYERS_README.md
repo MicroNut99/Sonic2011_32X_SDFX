@@ -33,6 +33,7 @@ Sonic2011_32X_SDFX/
   mega-pro.rbf              the core for the PRO; it must stay beside the .32x
   IMG/  MDG/  FLR/          the scenes, the levels, the special stages
   MUS/  MUSU/               the two soundtracks
+  MOV/                      the opening movie
   SFXBANK.BIN               the sound effects
   SONICCD.SAV               your save
 ```
@@ -100,7 +101,7 @@ At the title, hold **A + B + C** and press **Start**.
 | The game starts but there is no sound | The core did not load: the same check. The stock PRO core plays no music for this game. |
 | It stops at a black screen between scenes | A file is missing or the card had a read error. Copy the folder again; try another card. There is no error message on screen yet. |
 | The save is gone | `SONICCD.SAV` was replaced when you copied a new build over the folder. Copy your backup of it back. |
-| An update | Copy the new files over the old folder. `MUS`, `MUSU` and `SONICCD.SAV` only need copying again if the update says so. |
+| An update | Copy the new files over the old folder. `MUS`, `MUSU`, `MOV` and `SONICCD.SAV` only need copying again if the update says so. |
 
 ## Thanks
 

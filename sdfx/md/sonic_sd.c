@@ -73,6 +73,7 @@ extern void md_set_palette(const void *src, int first, int count);
 #define SLOT_SHIFT  17                  /* a file's place in the cart: slot x 128 KB, as on the disc */
 #define SCENE_SLOT  4                   /* 0x080000 */
 #define MDG_SLOT    28                  /* 0x380000 */
+#define SKY_CART  0x380000UL
 #define GAME_FIRST  0x080000UL          /* below: the engine (the .32x) - never written */
 #define GAME_END    0x3F0000UL          /* from here: the floor engine's and the sound core's windows */
 #define SFX_FCI     0x800000UL          /* the sound core's memory: the cart's second chip */
@@ -94,6 +95,8 @@ static char n_mus[13] SD_DATA = "MUS00.BIN";
 static char n_sfx[13] SD_DATA = "SFXBANK.BIN";
 static char n_sav[13] SD_DATA = "SONICCD.SAV";
 static char n_sky[13] SD_DATA = "SKY0.BIN";
+static char n_mov[13] SD_DATA = "MOV0.BIN";
+static char d_mov[8] SD_DATA = "MOV/";
 static char n_ttl[13] SD_DATA = "TTLC.BIN";
 static char d_sky[8] SD_DATA = "FLR/";
 static uint16_t sky_regs[16] SD_DATA = {
@@ -144,7 +147,7 @@ static int ed_finfo(const char *p, uint32_t *size) SD_ATTR;
 static int ed_go(uint32_t dest, uint32_t size) SD_ATTR;
 static int ed_init(void) SD_ATTR;
 static void ed_close(void) SD_ATTR;
-static int m_piece(uint32_t fpos, uint32_t n, uint8_t *hdr) SD_ATTR;
+static int m_piece(uint32_t fpos, uint32_t n, uint8_t *hdr, uint32_t dest) SD_ATTR;
 static uint32_t m_next(void) SD_ATTR;
 static uint16_t m_line(void) SD_ATTR;
 static void c_next(void) SD_ATTR;
@@ -155,6 +158,8 @@ static void fail(uint16_t cmd, uint16_t step, int r) SD_ATTR;
 static void c_open(void) SD_ATTR;
 static void c_chunk(void) SD_ATTR;
 static void c_music(void) SD_ATTR;
+static void c_movie(void) SD_ATTR;
+static void c_mpic(void) SD_ATTR;
 static void c_bank(void) SD_ATTR;
 static void c_save(uint16_t write) SD_ATTR;
 static void c_planes(void) SD_ATTR;
@@ -474,9 +479,9 @@ static uint32_t ms_pos = 0, ms_w = 0, ms_end = 0;      /* the file's place, the 
 static uint32_t ms_fp = 0;                              /* where the MCU's file pointer is (with sd_open -1) */
 static char     m_path[48] SD_DATA = { 1 };
 
-/* (both SH2s parked, RV = 1) n bytes of the track from fpos into the ring at ms_w; hdr: the file opened and its 8
+/* (both SH2s parked, RV = 1) n bytes of the track (R18: or movie) from fpos to dest; hdr: the file opened and its 8
    header bytes read first */
-static int m_piece(uint32_t fpos, uint32_t n, uint8_t *hdr)
+static int m_piece(uint32_t fpos, uint32_t n, uint8_t *hdr, uint32_t dest)
 {
     int r = 0;
     uint8_t r1 = 0;
@@ -499,7 +504,7 @@ static int m_piece(uint32_t fpos, uint32_t n, uint8_t *hdr)
         r = ed_status();
     }
     if (!r && n) {
-        r = ed_go(MS_FCI + ms_w, n);
+        r = ed_go(dest, n);
         ms_fp = fpos + n;
     }
     if (r) {
@@ -524,7 +529,7 @@ static uint32_t m_next(void)
     if (n > MS_RING - ms_w) n = MS_RING - ms_w;
     sd_park();
     RV_ON(sr);
-    r = m_piece(ms_pos, n, 0);
+    r = m_piece(ms_pos, n, 0, MS_FCI + ms_w);
     RV_OFF(sr);
     sd_unpark();
     if (r) {
@@ -582,10 +587,10 @@ static void c_music(void)
     RV_ON(sr);
     r = ed_init();
     if (!r)
-        r = m_piece(0, 0, h);
+        r = m_piece(0, 0, h, 0);
     if (r && us && sd_ready) {          /* no US file on the card: the track of the other soundtrack */
         name_to(m_path, d_music, n_mus);
-        r = m_piece(0, 0, h);
+        r = m_piece(0, 0, h, 0);
     }
     RV_OFF(sr);
     sd_unpark();
@@ -609,6 +614,61 @@ static void c_music(void)
         got += n;
     COMM8L = got;
     COMM12 = 0;
+}
+
+/* R18, the movies (tools/sdfx_movie.py has the file's format).
+   61: COMM2 = the movie's number (bit 13: the US soundtrack) -> MOV/MOVn.BIN opened; COMM8 (32 bits) = its pictures
+   (0: not on the card).  The music's stream ends: the movie has its file handle and its ring.
+   62: COMM2 = a picture's number, COMM8 = its place at 0x380000 (0-13, 32 KB each), COMM12 bit 0: the 4 KB of sound
+   beside it go into the ring, bit 1: the picture is wanted.  COMM12 = 0 done.  One stop of the SH2s for both. */
+static uint16_t mv_us = 0;
+static void c_movie(void)
+{
+    uint16_t sr;
+    uint8_t h[8];
+    int r;
+    ms_on = 0; ms_w = 0;
+    mv_us = COMM2 & 0x2000;
+    COMM8L = 0;
+    n_mov[3] = (char)('0' + (COMM2 & 7));
+    name_to(m_path, d_mov, n_mov);
+    sd_park();
+    RV_ON(sr);
+    r = ed_init();
+    if (!r)
+        r = m_piece(0, 0, h, 0);
+    RV_OFF(sr);
+    sd_unpark();
+    if (!r && (h[0] != 'M' || h[1] != 'O' || h[2] != 'V' || h[3] != '1'))
+        r = 0x600;
+    if (r)
+        fail(61, COMM2, r);
+    else
+        COMM8L = (uint32_t)h[4] << 24 | (uint32_t)h[5] << 16 | (uint32_t)h[6] << 8 | h[7];
+}
+
+static void c_mpic(void)
+{
+    uint16_t sr, k = COMM2, slot = COMM8, what = COMM12, i;
+    uint32_t at = 0x1000UL + ((uint32_t)k << 15) + ((uint32_t)k << 13);     /* (40 KB a record) */
+    int r = 0;
+    if (slot > 13) { COMM12 = 0xFFFF; return; }
+    sd_park();
+    RV_ON(sr);
+    for (i = 0; i < 2 && !r; i++) {     /* in the order they are in the file */
+        if (i == (mv_us ? 0 : 1)) {
+            if (what & 2)
+                r = m_piece(at + 0x1000UL, 0x8000UL, 0, SKY_CART + ((uint32_t)slot << 15));
+        } else if (what & 1) {
+            r = m_piece(at + (mv_us ? 0x9000UL : 0), 0x1000UL, 0, MS_FCI + ms_w);
+            ms_w = (ms_w + 0x1000UL) & (MS_RING - 1);
+        }
+    }
+    RV_OFF(sr);
+    sd_unpark();
+    if (r)
+        fail(62, k, r);
+    COMM12 = r ? 0xFFFF : 0;
 }
 
 /* 53: the effects.  SFXBANK.BIN (tools/sdfx_audio.py: every effect of the game, the sound core's bank format) into
@@ -857,7 +917,6 @@ static void c_tiles(void)
    the colours.  The swirl: the picture the SH2 asks for goes into the hidden buffer 60 cells a vertical blank (after
    the blank's own work, so no VDP address of this side's is ever cut by the interrupt's), then plane B shows that
    buffer.  Any command that loads into the cart ends the sky first. */
-#define SKY_CART  0x380000UL
 #define SKY_WIN   0x980000UL            /* ... through the bank window, MARS_BANK 3 */
 #define SKY_HEAD  0x8000UL
 #define SKY_PIC   (240 * 32)
@@ -1153,7 +1212,7 @@ void sd_step(void)
 void sd_cmd(uint16_t c)
 {
     uint16_t lo = c & 0xFF;
-    if (sd_sky && (c == 38 || c == 46 || c == 53 || c == 68 || c == 82))
+    if (sd_sky && (c == 38 || c == 46 || c == 53 || c == 61 || c == 68 || c == 82))
         sky_end();                      /* (a load into the cart, the planes: the sky's file is not safe there) */
     if (lo == 48)                       /* (its upper byte: the disc game's effect number - the SH2 plays them here) */
         COMM8 = sd_pad;
@@ -1167,6 +1226,10 @@ void sd_cmd(uint16_t c)
         c_next();
     else if (c == 54)
         ms_on = 0;
+    else if (c == 61)
+        c_movie();
+    else if (c == 62)
+        c_mpic();
     else if (c == 53)
         c_bank();
     else if (c == 56)
