@@ -316,10 +316,12 @@ MV_FN static bool movie_attract()
     ResetCurrentStageFolder();
     return true;
 }
+void scd_menus_loading();       /* (scd_menus.cpp) */
 bool plat_stage_loading_r17(); /* (plat_mars.cpp: a scene's load) */
 MV_FN bool plat_stage_loading()
 {
     movie_attract();
+    scd_menus_loading();
     musicHold = 0; /* (a track held back for the scene that ends) */
     return plat_stage_loading_r17();
 }

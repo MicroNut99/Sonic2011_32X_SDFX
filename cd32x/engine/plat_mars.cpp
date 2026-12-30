@@ -5127,7 +5127,8 @@ static void sdfx_music_off()
         fx_b(0xE0);
     sdfxStrm = false;
 }
-#define TTL_HOLD 17 /* vertical blanks from the ring filled to the track's start (the title's: plat_music_play) */
+#define TTL_HOLD 47 /* vertical blanks from the ring filled to the track's start (the title's: plat_music_play) - R19: 17, the
+                       2011 recording's, and half a second: the owner, on the console, 29 Dec: "it still feels early" */
 #define HOLD_AT(n) ((unsigned char)(0x80u | ((VBLANK_COUNT + (n)) & 0x7Fu))) /* a time to wait for, never 0 */
 static unsigned char musicHold = 0; /* 0, or the vertical blank (HOLD_AT) the track in the ring starts at */
 static void sdfx_go() /* the core starts the track that is in the ring */

@@ -210,7 +210,7 @@ ENGFLAGS = -std=c++17 -DSONICCD32X $(ENGCFG) -m2 -mb -O2 -fno-exceptions -fno-rt
            -fno-unwind-tables -ffunction-sections -fdata-sections -w -Ikobo/sh2
 ENGSRC   = $(wildcard ../engine/*.cpp)
 ENGOBJS  = $(if $(CART_ED),$(B)/eng/m1_boot.o,) $(patsubst ../engine/%.cpp,$(B)/eng/%.o,$(ENGSRC)) $(B)/eng/plat_mars.o $(B)/eng/engine_start.o $(B)/eng/cart_verify.o \
-           $(if $(filter 1,$(PLANES)),$(B)/eng/md_planes.o $(B)/eng/sgb.o,) $(if $(SDFX),$(B)/eng/scd_movie.o,)
+           $(if $(filter 1,$(PLANES)),$(B)/eng/md_planes.o $(B)/eng/sgb.o,) $(if $(SDFX),$(B)/eng/scd_movie.o $(B)/eng/scd_menus.o,)
 # SDFX R18: the movies' player (engine/scd_movie.cpp) uses plat_mars.cpp's own names and takes two functions' places
 MV_NAMES = __ZL10slaveState __ZL8slaveSeq __ZL10padPending __ZL6padNow __ZL7floorHW __ZL8flrTitle __ZL7pmReady \
            __ZL9mdgInCart __ZL8splashUp __ZL10genesisOff __ZL10musicTrack __ZL9musicHold __ZL8musicCmd __ZL8musicArg \
@@ -218,11 +218,19 @@ MV_NAMES = __ZL10slaveState __ZL8slaveSeq __ZL10padPending __ZL6padNow __ZL7floo
            __ZL6sd_cmdt __ZL11slave_readyv __ZL9sdfx_corev __ZL14sdfx_music_offv __ZL7name_isPKcS0_
 MV_MARS  = $(if $(SDFX),$(SH)objcopy $(addprefix --globalize-symbol=,$(MV_NAMES)) --redefine-sym __Z18plat_stage_loadingv=__Z22plat_stage_loading_r17v $@,)
 MV_VIDEO = $(if $(SDFX),$(SH)objcopy --redefine-sym __Z13PlayVideoFilePc=__Z18PlayVideoFile_nonePc $@,)
-$(B)/eng/scd_movie.o: engine/scd_movie.cpp | $(B)/eng
+# R19: the menus' own entries (engine/scd_menus.cpp) take these functions' places
+MV_Userdata    = --redefine-sym __Z12ReadUserdatav=__Z16ReadUserdata_r17v --redefine-sym __Z14SetAchievementii=__Z18SetAchievement_r17ii
+MV_Text        = --redefine-sym __Z12LoadTextFileP8TextMenuPKch=__Z16LoadTextFile_r17P8TextMenuPKch
+MV_Debug       = --redefine-sym __Z18ProcessStageSelectv=__Z22ProcessStageSelect_r17v
+MV_RetroEngine = --redefine-sym __ZN11RetroEngine8CallbackEi=__ZN11RetroEngine12Callback_r17Ei
+$(B)/eng/scd_movie.o $(B)/eng/scd_menus.o: $(B)/eng/%.o: engine/%.cpp | $(B)/eng
 	$(SH)g++ $(ENGFLAGS) -c $< -o $@
 $(B)/eng/Video.o: ../engine/Video.cpp | $(B)/eng
 	$(SH)g++ $(ENGFLAGS) -c $< -o $@
 	$(MV_VIDEO)
+$(B)/eng/Userdata.o $(B)/eng/Text.o $(B)/eng/Debug.o $(B)/eng/RetroEngine.o: $(B)/eng/%.o: ../engine/%.cpp | $(B)/eng
+	$(SH)g++ $(ENGFLAGS) -c $< -o $@
+	$(if $(SDFX),$(SH)objcopy $(MV_$*) $@,)
 $(B)/eng/md_planes.o: ../md/md_planes.c ../md/md_planes.h | $(B)/eng
 	$(SH)gcc -std=c99 -m2 -mb -O2 -ffunction-sections -fdata-sections -c $< -o $@
 $(B)/eng/sgb.o: ../md/sgb.c ../md/sgb.h ../md/md_planes.h | $(B)/eng

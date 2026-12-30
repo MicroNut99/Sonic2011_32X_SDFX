@@ -456,6 +456,11 @@ def main():
             if d is not None:
                 key = next((k for k in files if k.lower() == f.lower()), f)
                 files[key] = d
+        if folder == "Help":  # SDFX R19: every page (the 900 frames of the pack's run turned to page 4: 5 - 9 kept its text)
+            for k in range(1, 10):
+                f = "Data/Game/EN_Help/SCD_Pg%d_EN.txt" % k
+                if src.has(f):
+                    files[next((q for q in files if q.lower() == f.lower()), f)] = src.read(f)
         packs[w] = rp.pack_bytes(files)
         pdata = packs[w]
         all_parts[w] = all_parts[w] + [(pdata, 1, len(pdata), zlib.crc32(pdata) & 0xFFFFFFFF)]

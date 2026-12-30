@@ -70,6 +70,8 @@ To start over, replace it with the one from a fresh build.
 
 ## The Options Menu (this port's own)
 
+Also at Main Menu > HELP & OPTIONS > SETTINGS. B goes back to the Main Menu.
+
 At the title, hold **A + B + C** and press **Start**.
 
 | Row | What it does |

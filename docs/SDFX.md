@@ -448,3 +448,39 @@ movie -> title -> demo -> title, a skip, a new game with the movie: 0 traps. Tim
 
 `Good_Ending`, `Bad_Ending` and `Pencil_Test` are not made yet (their numbers are 2, 3 and 1; `sdfx/build.sh` makes those
 it finds in `videos/`); without its file a movie is passed over as before.
+
+**R18 on the console** (the owner's videos of 29 Dec 17:17, 17:18, 17:20, read at 60 frames a second): the movie plays
+from start to end - 2,703 of the 2,705 pictures looked at are there, 2 left out, most of them 2 frames each - and its
+sound runs without a gap (the same place against the film's own within 3 ms from the 2nd second to the 82nd). In the
+recording every sound is 0.6 s behind the picture, the menus' button sounds too (the highlight moves at 7.72 and 8.02 s,
+the sounds are heard at 8.34 and 8.63): the recording's, not the movie's. Title 30-33 new pictures a second, Time Attack
+about 30 (R16: 20), acts and the time warp 60, the main menu 24-35.
+
+## R19 (29 Dec 2026): the menus' dead entries, the Help's pages, the title's music later
+
+**What the videos of R18 showed**: in the game's Main Menu LEADERBOARDS did nothing; HOW TO PLAY, CONTROLS and SETTINGS
+went dark and came back; EXIT GAME ended the program ("MAIN RETURNED" on black, until the power switch). The 2011 game
+hands these to its PC or phone, and the engine has nothing behind them. `cd32x/engine/scd_menus.cpp`:
+
+| Entry | Now |
+|---|---|
+| LEADERBOARDS | the Time Attack screen - the best times are there |
+| ACHIEVEMENTS | a page with the game's twelve and those that are done; kept in the save (its slot 47, unused by the game), written at the next scene load, never in play; the title's demos earn none |
+| HOW TO PLAY | the game's Help screen (in the engine, commented out) |
+| CONTROLS | the Help screen, opened at its controls page |
+| SETTINGS | the Options Menu; B there goes to the Main Menu (it did nothing) |
+| EXIT GAME | the title screen |
+
+**The Help's pages 5 to 9** kept page 4's text. A scene's data pack is what a 900-frame run on the PC opened, and that run
+had turned to page 4: the engine's `LoadFile` fails without a word and the old text stays. All nine are in now
+(`tools/build_game_data.py`). `tools/check_packs.py` walks every scene's bytecode for the texts, palettes and animations it
+can ask for and lists what its pack lacks: nothing else that an English game asks for (left: the other languages' Help,
+other acts' demos, palettes and players).
+
+**The title's music** starts half a second later (`TTL_HOLD` 17 -> 47 vertical blanks). R12's 17 was measured from the
+2011 game's recording; the owner, on the console, 29 Dec 17:41: "it still feels early". His ear decides.
+
+As R18: the new code is behind the engine, and the engine's own is the same to the byte but for calls' addresses and that
+constant (`cd32x/Makefile`, `--redefine-sym`). RAM: the last word but one before the stack (`MN_WORD`).
+
+Emulator only: each entry there and back, all nine pages, two achievements over a power-off, Time Attack at 30, 0 traps.
